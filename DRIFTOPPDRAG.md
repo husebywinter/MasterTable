@@ -39,6 +39,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   - **Sidefilter** på hver side: `vw_DriftOppdragComment[Report]` = `WIP` (henholdsvis `Kundefordringer`, `OppNedskrivning`, `Risiko`). Da kan alle sidene bruke de samme målene.
 
 - [ ] **5. Tre mål (felles for alle sidene)**
+  Alle målene ligger også i [`AssessmentVisual/dist/DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt), klare til å kopiere.
   Bytt `Kunde[Kundenummer]` med kolonnen du bruker som radnøkkel, og `[MaxDate]` med målet for Status per dato.
   ```DAX
   Statusdato = [MaxDate]

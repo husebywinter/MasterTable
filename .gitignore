@@ -4,6 +4,7 @@ node_modules/
 dist/*
 !dist/*.pbiviz
 !dist/Dummydata*
+!dist/*_DAX.txt
 webpack.statistics.*.html
 
 # Secrets - never commit
