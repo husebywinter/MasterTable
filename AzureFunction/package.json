@@ -5,7 +5,8 @@
   "main": "src/functions/*.js",
   "scripts": {
     "start": "func start",
-    "build": "echo No build step needed for plain JS"
+    "build": "echo No build step needed for plain JS",
+    "test": "node test/writeback.test.js"
   },
   "dependencies": {
     "@azure/functions": "^4.5.0",

@@ -27,4 +27,16 @@ assert.deepEqual(aoa[0], ["Prosjekt", "År", "Timepris", "Endring", "Kategori", 
 assert.deepEqual(aoa[1], ["P-1001", 2026, 1180, 0.045, "Justert", "Avtalt"]);
 assert.equal(ws["C2"].t, "n");
 assert.equal(ws["!autofilter"].ref, "A1:F3");
+// comment only (showCategory false): no category column
+{
+    const w = buildWorkbook({
+        sheetName: "WIP", categoryHeader: "Kategori", commentHeader: "Kommentar", categories: [], colorCategories: false, showCategory: false,
+        columns: [{ header: "Kunde" }, { header: "WIP", format: "#,0" }],
+        rows: [{ values: ["Equinor", 3719790], category: null, comment: "Forsinket milepæl", dirty: false }]
+    });
+    const s = XLSX.read(workbookBase64(w), { type: "base64" }).Sheets["WIP"];
+    const rows = XLSX.utils.sheet_to_json(s, { header: 1, defval: "" });
+    assert.deepEqual(rows[0], ["Kunde", "WIP", "Kommentar"]);
+    assert.deepEqual(rows[1], ["Equinor", 3719790, "Forsinket milepæl"]);
+}
 console.log("Export tests passed");

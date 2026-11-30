@@ -1,4 +1,4 @@
-import { AssessmentModel, norm, parseCategories, rowId } from "../.tmp/test/model.js";
+import { AssessmentModel, applySaved, norm, parseCategories, rowId } from "../.tmp/test/model.js";
 import { ValueFormat, keyText } from "../.tmp/test/format.js";
 import assert from "node:assert/strict";
 
@@ -68,5 +68,60 @@ assert.equal(f.format(0.125, "0.0 %"), "12.5%");
 assert.equal(f.format(1234.567, "#,0.00"), "1,234.57");
 assert.equal(f.format(null), "");
 assert.equal(f.format("abc"), "abc");
+
+// snapshot amount: sent only when the field is in use; current value wins; kept for filtered-away rows
+{
+    const withAmt = (keys, amount) => ({ ...src(keys), amount });
+    const m = new AssessmentModel([withAmt(["202611", "100"], 1250000), withAmt(["202611", "200"], null), src(["202611", "300"])]);
+    m.setComment(rowId(["202611", "100"]), "Faktureres i desember");
+    m.setComment(rowId(["202611", "200"]), "Ingen saldo");
+    m.setComment(rowId(["202611", "300"]), "Uten felt");
+    const rows = m.buildPayload("b", "WIP", null).rows;
+    assert.equal(rows.find(r => r.keys[1] === "100").amount, 1250000);
+    assert.equal(rows.find(r => r.keys[1] === "200").amount, null);
+    assert.equal("amount" in rows.find(r => r.keys[1] === "300"), false, "no amount without the field");
+
+    const refreshed = new AssessmentModel([withAmt(["202611", "100"], 1300000)]);
+    refreshed.carryEditsFrom(m);
+    const after = refreshed.buildPayload("b", "WIP", null).rows;
+    assert.equal(after.find(r => r.keys[1] === "100").amount, 1300000, "fresh amount after refresh");
+    assert.equal(after.find(r => r.keys[1] === "200").amount, null, "filtered-away row keeps its amount");
+
+    m.revert(rowId(["202611", "100"]));
+    assert.equal(m.buildPayload("b", "WIP", null).rows.length, 2);
+}
+
+// markSaved keeps the saved values on screen
+{
+    const m = new AssessmentModel([src(["P1"], null, null)]);
+    m.setComment(rowId(["P1"]), "Ny");
+    m.markSaved();
+    assert.equal(m.changeCount, 0);
+    assert.equal(m.comment(rowId(["P1"])), "Ny", "saved value shown, not the old stored value");
+}
+
+// applySaved: overlay while the data is stale, drop once it shows anything else
+{
+    const saved = new Map([[rowId(["P1"]), { category: null, comment: "Ny", originalCategory: null, originalComment: null }]]);
+    const stale = [src(["P1"], null, null), src(["P2"], null, "x")];
+    assert.equal(applySaved(stale, saved), 1);
+    assert.equal(stale[0].comment, "Ny");
+    assert.equal(stale[1].comment, "x", "other rows untouched");
+    assert.equal(saved.size, 1, "kept while stale");
+
+    const fresh = [src(["P1"], null, "Ny")];
+    assert.equal(applySaved(fresh, saved), 0);
+    assert.equal(saved.size, 0, "dropped once the data has it");
+
+    const saved2 = new Map([[rowId(["P1"]), { category: null, comment: "Ny", originalCategory: null, originalComment: null }]]);
+    const other = [src(["P1"], null, "Endret av Per")];
+    assert.equal(applySaved(other, saved2), 0);
+    assert.equal(other[0].comment, "Endret av Per", "a later change by someone else wins");
+
+    const saved3 = new Map([[rowId(["P1"]), { category: null, comment: null, originalCategory: null, originalComment: "Gammel" }]]);
+    const cleared = [src(["P1"], null, "Gammel")];
+    applySaved(cleared, saved3);
+    assert.equal(cleared[0].comment, null, "a cleared row stays cleared while the data is stale");
+}
 
 console.log("All tests passed");

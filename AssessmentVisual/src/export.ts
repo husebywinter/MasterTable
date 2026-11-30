@@ -24,6 +24,8 @@ export interface ExportInput {
     commentHeader: string;
     categories: string[];
     colorCategories: boolean;
+    /** false = no category column (default true). */
+    showCategory?: boolean;
     rows: ExportRow[];
 }
 
@@ -55,7 +57,8 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         border: { bottom: HEADER_BORDER },
         alignment: { vertical: "center" }
     };
-    const header = [...input.columns.map(c => c.header), input.categoryHeader, input.commentHeader]
+    const withCategory = input.showCategory !== false;
+    const header = [...input.columns.map(c => c.header), ...(withCategory ? [input.categoryHeader] : []), input.commentHeader]
         .map(v => ({ v, t: "s", s: headerStyle }));
 
     const border = { bottom: BORDER };
@@ -73,7 +76,7 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
 
         const ci = r.category === null ? -1 : input.categories.indexOf(r.category);
         const [bg, fg] = input.colorCategories && ci >= 0 ? CATEGORY_FILLS[ci % CATEGORY_FILLS.length] : [null, null];
-        cells.push({
+        if (withCategory) cells.push({
             v: r.category ?? "", t: "s",
             s: { border, ...(bg ? { fill: { fgColor: { rgb: bg } }, font: { color: { rgb: fg } } } : {}) }
         });
@@ -89,7 +92,7 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
     ws["!cols"] = header.map((h, c) => {
         if (c === nCols - 1) return { wch: 60 };
         const longest = Math.max(String(h.v).length, ...rows.slice(0, 500).map(r => displayLength((r[c] as { v: unknown }).v)));
-        return { wch: Math.min(Math.max(longest + 2, 8), c === nCols - 2 ? 22 : 45) };
+        return { wch: Math.min(Math.max(longest + 2, 8), withCategory && c === nCols - 2 ? 22 : 45) };
     });
     ws["!freeze"] = { xSplit: 0, ySplit: 1 };
     ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: nCols - 1 } }) };

@@ -1,5 +1,7 @@
 # Oppsett – sjekkliste (bedriftsnett med private endpoints)
 
+> Skal du sette opp **Driftsrapport Oppdrag** (egen tabell med beløps-snapshot)? Gjør først dette oppsettet, deretter [DRIFTOPPDRAG.md](DRIFTOPPDRAG.md).
+
 Løsningen skal bare brukes av folk på bedriftsnettet. Alt ligger bak private endpoints, og nettverket er allerede satt opp. Du kobler bare MasterTable inn i det som finnes.
 
 ```
@@ -210,7 +212,7 @@ Power BI Service står utenfor nettverket og trenger en gateway for å lese `vw_
 
 ## Hvis noe går galt
 
-**Start med tilkoblingstesten i visualen:** klikk på puls-ikonet i verktøylinjen (*Test tilkoblingen til Function App*). Testen kjøres også automatisk når en lagring ikke får kontakt eller gir «Database error». Den sjekker trinn for trinn:
+**Start med tilkoblingstesten i visualen:** klikk på puls-knappen (passord `admin`) i verktøylinjen (*Test tilkoblingen til Function App*). Testen kjøres også automatisk når en lagring ikke får kontakt eller gir «Database error». Den sjekker trinn for trinn:
 
 | Trinn | Hva som sjekkes |
 |---|---|

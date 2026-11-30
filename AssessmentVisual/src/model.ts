@@ -24,6 +24,8 @@ export interface SourceRow {
     raw?: Array<string | number | boolean | Date | null>;
     category: Text;
     comment: Text;
+    /** Snapshot amount (the "Snapshot-beløp" field); undefined when the field is not in use. */
+    amount?: number | null;
 }
 
 export interface Row extends SourceRow {
@@ -43,6 +45,8 @@ export interface RowChange {
     comment: Text;
     originalCategory: Text;
     originalComment: Text;
+    /** The amount the user saw when saving; only sent when the Snapshot-beløp field is in use. */
+    amount?: number | null;
 }
 
 export interface SavePayload {
@@ -75,12 +79,49 @@ export function parseCategories(text: string): string[] {
     return out;
 }
 
+/** A row this user saved: the values sent and the values the user started from. */
+export interface SavedValue {
+    category: Text;
+    comment: Text;
+    originalCategory: Text;
+    originalComment: Text;
+}
+
+/**
+ * Keeps saved values on screen until the report data catches up. The data
+ * can lag behind the database (Import mode, or a refresh that has not run
+ * yet). While a row in the data still shows what the user started from, the
+ * saved values are shown instead. Once the data shows anything else (the
+ * saved values, or a later change by someone else), the entry is dropped.
+ * Changes `source` in place; returns how many rows were overlaid.
+ */
+export function applySaved(source: SourceRow[], saved: Map<string, SavedValue>): number {
+    let applied = 0;
+    const stale = new Set<string>();
+    for (const s of source) {
+        const id = rowId(s.keys);
+        const v = saved.get(id);
+        if (!v) continue;
+        if (stale.has(id) || (norm(s.category) === v.originalCategory && norm(s.comment) === v.originalComment)) {
+            stale.add(id);
+            s.category = v.category;
+            s.comment = v.comment;
+            applied++;
+        } else {
+            saved.delete(id);
+        }
+    }
+    return applied;
+}
+
 export class AssessmentModel {
     readonly rows: Row[] = [];
     private readonly byId = new Map<string, Row>();
     private edits = new Map<string, Edit>();
     /** Keys of edits by id, so edits for rows outside the current filter can still be saved. */
     private editKeys = new Map<string, string[]>();
+    /** Snapshot amount of edited rows, for rows that are later filtered away. */
+    private editAmounts = new Map<string, number | null | undefined>();
 
     constructor(source: SourceRow[]) {
         for (const s of source) {
@@ -135,26 +176,41 @@ export class AssessmentModel {
         const origCat = e ? e.originalCategory : row.category;
         const origCom = e ? e.originalComment : row.comment;
         if (category === origCat && comment === origCom) {
-            this.edits.delete(id);
-            this.editKeys.delete(id);
+            this.revert(id);
         } else {
             this.edits.set(id, { category, comment, originalCategory: origCat, originalComment: origCom });
             this.editKeys.set(id, row.keys);
+            this.editAmounts.set(id, row.amount);
         }
+    }
+
+    /** Current snapshot amount: from the row when it is in the data, else the value when it was edited. */
+    private amountOf(id: string): number | null | undefined {
+        const row = this.byId.get(id);
+        return row && row.amount !== undefined ? row.amount : this.editAmounts.get(id);
     }
 
     /** Reverts one row to its stored values. */
     revert(id: string): void {
         this.edits.delete(id);
         this.editKeys.delete(id);
+        this.editAmounts.delete(id);
     }
 
     discard(): void {
         this.edits.clear();
         this.editKeys.clear();
+        this.editAmounts.clear();
     }
 
+    /** After a successful save: the edited values become the stored values, so the table keeps showing them. */
     markSaved(): void {
+        this.edits.forEach((e, id) => {
+            const row = this.byId.get(id);
+            if (!row) return;
+            row.category = e.category;
+            row.comment = e.comment;
+        });
         this.discard();
     }
 
@@ -179,12 +235,18 @@ export class AssessmentModel {
             if (row && edit.category === row.category && edit.comment === row.comment) return;
             this.edits.set(id, edit);
             this.editKeys.set(id, prev.editKeys.get(id));
+            this.editAmounts.set(id, prev.amountOf(id));
         });
     }
 
     buildPayload(batchId: string, context: string, user: string | null): SavePayload {
         const rows: RowChange[] = [];
-        this.edits.forEach((e, id) => rows.push({ keys: this.editKeys.get(id), ...e }));
+        this.edits.forEach((e, id) => {
+            const change: RowChange = { keys: this.editKeys.get(id), ...e };
+            const amount = this.amountOf(id);
+            if (amount !== undefined) change.amount = amount;
+            rows.push(change);
+        });
         return { batchId, user, context, rows };
     }
 

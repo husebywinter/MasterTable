@@ -13,6 +13,8 @@ export interface TableOptions {
     categoryHeader: string;
     commentHeader: string;
     colorCategories: boolean;
+    /** false = comment only, no category column. */
+    showCategory: boolean;
     fontSize: number;
     /** Row id -> tooltip for rows the server reported as changed by someone else. */
     conflicts: Map<string, string>;
@@ -139,7 +141,7 @@ export class TableView {
             tr.appendChild(th);
         };
         opts.columns.forEach((c, i) => add(c.header, i, c.numeric ? "h-num" : "h-text"));
-        add(opts.categoryHeader || "Kategori", "category", "h-category");
+        if (opts.showCategory) add(opts.categoryHeader || "Kategori", "category", "h-category");
         add(opts.commentHeader || "Kommentar", "comment", "h-comment");
     }
 
@@ -197,15 +199,17 @@ export class TableView {
             td.title = text;
         });
 
-        const catTd = tr.insertCell();
-        catTd.className = "c-category";
-        const select = document.createElement("select");
-        select.dataset.field = "category";
-        select.setAttribute("aria-label", opts.categoryHeader || "Kategori");
-        select.addEventListener("change", () => {
-            this.cb.onCategory(r.id, select.value || null);
-        });
-        catTd.appendChild(select);
+        if (opts.showCategory) {
+            const catTd = tr.insertCell();
+            catTd.className = "c-category";
+            const select = document.createElement("select");
+            select.dataset.field = "category";
+            select.setAttribute("aria-label", opts.categoryHeader || "Kategori");
+            select.addEventListener("change", () => {
+                this.cb.onCategory(r.id, select.value || null);
+            });
+            catTd.appendChild(select);
+        }
 
         const comTd = tr.insertCell();
         comTd.className = "c-comment";
@@ -232,6 +236,22 @@ export class TableView {
         const conflict = opts.conflicts.get(id);
 
         const select = tr.querySelector("select");
+        if (select) this.decorateCategory(select, cat);
+
+        const input = tr.querySelector("input");
+        if (input.value !== com && document.activeElement !== input) input.value = com;
+        input.title = com;
+
+        const catChanged = dirty && cat !== row?.category;
+        const comChanged = dirty && (model.comment(id) ?? null) !== row?.comment;
+        if (select) tr.cells[tr.cells.length - 2].classList.toggle("dirty", catChanged);
+        tr.cells[tr.cells.length - 1].classList.toggle("dirty", comChanged);
+        tr.classList.toggle("conflict", !!conflict);
+        tr.title = conflict ?? (dirty ? "Ulagret endring (Esc i feltet angrer raden)" : "");
+    }
+
+    private decorateCategory(select: HTMLSelectElement, cat: string | null): void {
+        const opts = this.opts;
         const options = [""].concat(opts.categories);
         // A stored category no longer in the list is still shown (marked), so it is not silently lost
         if (cat !== null && !opts.categories.includes(cat)) options.push(cat);
@@ -249,17 +269,6 @@ export class TableView {
             const i = opts.categories.indexOf(cat);
             select.classList.add(i >= 0 ? CATEGORY_COLORS[i % CATEGORY_COLORS.length] : "cat-unknown");
         }
-
-        const input = tr.querySelector("input");
-        if (input.value !== com && document.activeElement !== input) input.value = com;
-        input.title = com;
-
-        const catChanged = dirty && cat !== row?.category;
-        const comChanged = dirty && (model.comment(id) ?? null) !== row?.comment;
-        tr.cells[tr.cells.length - 2].classList.toggle("dirty", catChanged);
-        tr.cells[tr.cells.length - 1].classList.toggle("dirty", comChanged);
-        tr.classList.toggle("conflict", !!conflict);
-        tr.title = conflict ?? (dirty ? "Ulagret endring (Esc i feltet angrer raden)" : "");
     }
 
     // ── Keyboard ────────────────────────────────────────────────────────────

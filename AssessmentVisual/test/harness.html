@@ -19,6 +19,7 @@
   <label><input type="checkbox" id="nonet"> Simuler at nettverket feiler</label>
   <label><input type="checkbox" id="nocors"> Simuler CORS-feil</label>
   <label><input type="checkbox" id="nodb"> Simuler at funksjonen ikke når databasen</label>
+  <label><input type="checkbox" id="nofilter"> Simuler at oppdater-trikset ikke virker</label>
 </div>
 <div id="host"></div>
 <div id="log"></div>
@@ -44,7 +45,44 @@ const projects = [
   ["P-1006", "Norsk Hydro",                   1500, 0.06]
 ];
 
+// ── ?drift: Driftsrapport Oppdrag, WIP-siden (topp 10 kunder, november 2026) ──
+const DRIFT = location.search.includes("drift");
+if (DRIFT) {
+  db.clear();
+  db.set("202611|100100", { category: "Til oppfølging", comment: "Faktureres i desember etter godkjent sluttrapport", amount: 4380000, modifiedBy: "kari@firma.no" });
+  db.set("202611|100114", { category: "Avklart", comment: "Avtalt delfakturering med kunde", amount: 2150000, modifiedBy: "per@firma.no" });
+  db.set("202611|100121", { category: "Under arbeid", comment: "Venter på endringsordre", amount: 1720000, modifiedBy: "kari@firma.no" });
+}
+// Power BI's query cache (drift mode): the visual sees this snapshot until a new filter makes the query new
+let cached = new Map(db);
+const customers = [
+  [100100, "Statens vegvesen", 4615000], [100107, "Equinor", 3719790], [100114, "Nye Veier", 2150000],
+  [100121, "Bane NOR", 1985000], [100128, "Oslo kommune", 1640500], [100135, "Statkraft", 1388000],
+  [100142, "Hydro", 1204300], [100149, "Avinor", 998750], [100156, "Bergen kommune", 812000], [100163, "Statsbygg", 690400]
+];
+function driftDataView() {
+  const cols = [
+    { displayName: "MonthKey", queryName: "Dato.MonthKey", roles: { key: true }, rolesIndex: { key: [0] }, type: { integer: true, numeric: true } },
+    { displayName: "Kundenummer", queryName: "Kunde.Kundenummer", roles: { key: true }, rolesIndex: { key: [1] }, type: { integer: true, numeric: true } },
+    { displayName: "Måned", roles: { details: true }, rolesIndex: { details: [0] }, type: { text: true } },
+    { displayName: "Kundenavn", roles: { details: true }, rolesIndex: { details: [1] }, type: { text: true } },
+    { displayName: "WIP", roles: { values: true }, rolesIndex: { values: [0] }, type: { numeric: true }, format: "#,0" },
+    { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
+    { displayName: "WIP (snapshot)", roles: { snapshot: true }, type: { numeric: true } },
+    { displayName: "User", roles: { user: true }, type: { text: true } }
+  ];
+  const rows = customers.map(([no, name, wip]) => {
+    const s = cached.get("202611|" + no);
+    return [202611, no, "november 2026", name, wip, s?.comment ?? null, wip, "ola@firma.no"];
+  });
+  return [{ metadata: { columns: cols, objects: {
+      writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
+      table: { title: "WIP – topp 10 kunder, november 2026", showCategory: false } } },
+    table: { columns: cols, rows } }];
+}
+
 function dataView() {
+  if (DRIFT) return driftDataView();
   const cols = [
     { displayName: "Prosjekt", roles: { key: true }, rolesIndex: { key: [0] }, type: { text: true } },
     { displayName: "År", roles: { key: true }, rolesIndex: { key: [1] }, type: { integer: true, numeric: true } },
@@ -99,7 +137,7 @@ window.fetch = async (url, init = {}) => {
   for (const r of body.rows) {
     const k = r.keys.join("|");
     if (r.category === null && r.comment === null) { if (db.delete(k)) del++; }
-    else { db.has(k) ? upd++ : ins++; db.set(k, { category: r.category, comment: r.comment, modifiedBy: body.user }); }
+    else { db.has(k) ? upd++ : ins++; db.set(k, { category: r.category, comment: r.comment, amount: r.amount ?? null, modifiedBy: body.user }); }
   }
   return new Response(JSON.stringify({ status: "saved", inserted: ins, updated: upd, deleted: del, savedAt: new Date().toISOString() }));
 };
@@ -112,7 +150,14 @@ const host = {
   webAccessService: { webAccessStatus: async () => 0 },
   eventService: { renderingStarted() {}, renderingFinished() {}, renderingFailed(o, e) { log("FAILED " + e); } },
   fetchMoreData: () => false,
-  refreshHostData: () => setTimeout(update, 50),
+  refreshHostData: () => { if (!DRIFT) setTimeout(update, 50); },   // restricted in real Power BI: no effect for drift mode
+  persistProperties: p => log("PERSIST " + JSON.stringify(p)),
+  applyJsonFilter: (f, obj, prop) => {
+    log(`FILTER ${obj}.${prop} ${JSON.stringify(f)}`);
+    if (document.getElementById("nofilter").checked) return;
+    cached = new Map(db);
+    setTimeout(update, 300);
+  },
   downloadService: {
     exportStatus: async () => (document.getElementById("noexport").checked ? 1 : 0),
     exportVisualsContent: async (c, name, type) => { window.lastExport = { c, name, type }; log(`EXPORT ${name} (${type}, ${c.length} base64-tegn)`); return true; }

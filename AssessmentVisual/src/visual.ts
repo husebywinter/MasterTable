@@ -14,12 +14,13 @@ import DataViewMetadataColumn = powerbi.DataViewMetadataColumn;
 import PrimitiveValue = powerbi.PrimitiveValue;
 
 import { VisualFormattingSettingsModel } from "./settings";
-import { AssessmentModel, SourceRow, parseCategories, rowId } from "./model";
+import { AssessmentModel, SavedValue, SourceRow, applySaved, parseCategories, rowId } from "./model";
 import { TableView, Column, FILTER_ALL, FILTER_NONE } from "./table";
 import { ValueFormat, keyText } from "./format";
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
+import { KeyColumn, buildRefreshFilter } from "./refresh";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -28,8 +29,11 @@ const ICONS: Record<string, string> = {
     save: "M5 3h11l3 3v15H5z M8 3v5h7V3 M8 21v-7h8v7",
     discard: "M6 6l12 12 M18 6L6 18",
     download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
-    test: "M3 12h4l3-8 4 16 3-8h4"
+    refresh: "M20 12a8 8 0 1 1-2.34-5.66 M20 4v4.5h-4.5",
+    admin: "M3 12h4l3-8 4 16 3-8h4"
 };
+
+const ADMIN_PASSWORD = "admin";
 
 const WEB_ACCESS: Record<number, WebAccessStatus> = {
     [powerbi.PrivilegeStatus.Allowed]: "Allowed",
@@ -44,6 +48,7 @@ interface ColumnIndex {
     category: number;
     comment: number;
     user: number;
+    snapshot: number;
 }
 
 export class Visual implements IVisual {
@@ -74,6 +79,18 @@ export class Visual implements IVisual {
     /** Batch id of a save that may have reached the server; reused on retry while the edits are unchanged. */
     private pendingBatch: { id: string; snapshot: string } | null = null;
     private lastContext = "";
+    /** Rows saved in this session, shown until the report data catches up (see applySaved). */
+    private readonly saved = new Map<string, SavedValue>();
+    /** Set after save + refresh: the next data load tells the user if the data is still behind. */
+    private checkAfterSave = false;
+    /** The connection test is behind a password; unlocked until the report is reloaded. */
+    private adminUnlocked = false;
+    /** Key columns of the current data, for the refresh filter. */
+    private keyColumns: KeyColumn[] = [];
+    private refreshCounter = 0;
+    /** Set while waiting for fresh data after the refresh button; the timer reports a refresh that never came. */
+    private refreshWait: { timer: number; report: boolean } | null = null;
+    private selfFilterEnabled = false;
     private readonly format: ValueFormat;
 
     constructor(options: VisualConstructorOptions) {
@@ -95,7 +112,8 @@ export class Visual implements IVisual {
         this.addButton(toolbar, "save", "Lagre til databasen (Ctrl+S)", () => void this.save());
         this.addButton(toolbar, "discard", "Forkast endringer", () => this.discard());
         this.addButton(toolbar, "download", "Eksporter til Excel (rader som vises)", () => void this.exportXlsx());
-        this.addButton(toolbar, "test", "Test tilkoblingen til Function App", () => void this.testConnection());
+        this.addButton(toolbar, "refresh", "Hent oppdaterte data", () => this.refreshData(true));
+        this.addButton(toolbar, "admin", "Innstillinger (tilkoblingstest for rapporteier)", () => this.openAdmin());
 
         this.searchEl = document.createElement("input");
         this.searchEl.type = "search";
@@ -153,6 +171,7 @@ export class Visual implements IVisual {
         try {
             const dataView = options.dataViews?.[0];
             this.settings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
+            this.selfFilterEnabled = dataView?.metadata?.objects?.general?.selfFilterEnabled === true;
             this.titleEl.textContent = this.settings.tableCard.title.value;
 
             const context = this.settings.writeBackCard.context.value.trim();
@@ -168,6 +187,7 @@ export class Visual implements IVisual {
                     this.host.eventService.renderingFinished(options);
                     return;   // update() is called again with the next segment
                 }
+                this.noteRefreshed();
                 this.loadData(dataView);
             }
             this.render();
@@ -188,7 +208,7 @@ export class Visual implements IVisual {
         const cols = dataView?.table?.columns ?? [];
         const missing: string[] = [];
         if (!cols.some(c => c.roles?.key)) missing.push("Radnøkkel");
-        if (!cols.some(c => c.roles?.category)) missing.push("Kategori (lagret)");
+        if (this.settings.tableCard.showCategory.value && !cols.some(c => c.roles?.category)) missing.push("Kategori (lagret)");
         if (!cols.some(c => c.roles?.comment)) missing.push("Kommentar (lagret)");
         if (missing.length > 0) {
             this.model = null;
@@ -197,6 +217,7 @@ export class Visual implements IVisual {
         }
 
         const idx = Visual.indexColumns(cols);
+        this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
         this.formats = idx.shown.map(i => (cols[i].roles?.values ? cols[i].format : undefined));
         const rows = dataView.table.rows;
@@ -205,9 +226,17 @@ export class Visual implements IVisual {
             cells: idx.shown.map(i => this.cellText(row[i], cols[i])),
             sort: idx.shown.map(i => Visual.sortValue(row[i] as PrimitiveValue)),
             raw: idx.shown.map(i => (Visual.isBlank(row[i]) ? null : row[i] as RawValue)),
-            category: Visual.text(row[idx.category]),
-            comment: Visual.text(row[idx.comment])
+            category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
+            comment: Visual.text(row[idx.comment]),
+            amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined
         }));
+        const overlaid = applySaved(source, this.saved);
+        if (this.checkAfterSave) {
+            this.checkAfterSave = false;
+            if (overlaid > 0) {
+                this.setStatus(`${this.statusEl.textContent} Rapportens data er ikke oppdatert ennå – viser lagrede verdier.`.trim());
+            }
+        }
         this.user = idx.user >= 0 ? rows.map(r => Visual.text(r[idx.user])).find(Boolean) ?? null : null;
 
         const fresh = new AssessmentModel(source);
@@ -230,9 +259,10 @@ export class Visual implements IVisual {
         return {
             keys,
             shown: [...keys, ...byRole("details"), ...byRole("values")],
-            category: byRole("category")[0],
+            category: byRole("category")[0] ?? -1,
             comment: byRole("comment")[0],
-            user: byRole("user")[0] ?? -1
+            user: byRole("user")[0] ?? -1,
+            snapshot: byRole("snapshot")[0] ?? -1
         };
     }
 
@@ -260,6 +290,12 @@ export class Visual implements IVisual {
 
     private static text(v: PrimitiveValue): string | null {
         return Visual.isBlank(v) ? null : String(v);
+    }
+
+    /** Snapshot amount: a finite number, else null (blank or non-numeric). */
+    private static amount(v: PrimitiveValue): number | null {
+        const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+        return Number.isFinite(n) ? n : null;
     }
 
     private static sortValue(v: PrimitiveValue): string | number | null {
@@ -320,8 +356,14 @@ export class Visual implements IVisual {
             if (result.status === "conflict") {
                 this.markConflicts(result.conflicts);
                 // Re-query so the table shows the other user's values; unsaved edits are carried over
-                this.host.refreshHostData();
+                this.refreshData(false);
                 return;
+            }
+            for (const r of payload.rows) {
+                this.saved.set(rowId(r.keys), {
+                    category: r.category, comment: r.comment,
+                    originalCategory: r.originalCategory, originalComment: r.originalComment
+                });
             }
             if (this.model === model) model.markSaved();
             this.conflicts.clear();
@@ -329,16 +371,117 @@ export class Visual implements IVisual {
             this.setStatus(result.status === "duplicate"
                 ? `Allerede lagret (${time}).`
                 : `Lagret ${time}: ${result.inserted} nye, ${result.updated} endret, ${result.deleted} fjernet.`);
-            if (wb.refreshAfterSave.value) this.host.refreshHostData();
+            if (wb.refreshAfterSave.value) {
+                this.checkAfterSave = true;
+                this.refreshData(false);
+            }
         } catch (err) {
             if (!(err instanceof NetworkError)) this.pendingBatch = null;
             this.setStatus((err as Error).message, true);
-            // Network-level and database failures hide the cause; find out where it stops
-            if (err instanceof NetworkError || /database error/i.test((err as Error).message)) void this.testConnection();
         } finally {
             this.saving = false;
             this.render();
         }
+    }
+
+    /**
+     * Asks Power BI for fresh data. refreshHostData() alone does nothing for a
+     * visual that is not allow-listed by Microsoft, and the same query is
+     * answered from cache, so a self filter that keeps every row but differs
+     * each time makes the query new (see refresh.ts).
+     * `report` = show progress and a hint if no data arrives (refresh button).
+     */
+    private refreshData(report: boolean): void {
+        const filter = buildRefreshFilter(this.keyColumns, ++this.refreshCounter);
+        try {
+            this.host.refreshHostData?.();
+        } catch {
+            // restricted API; the filter below does the work
+        }
+        if (filter) {
+            if (!this.selfFilterEnabled) {
+                this.selfFilterEnabled = true;
+                this.host.persistProperties({ merge: [{ objectName: "general", selector: null, properties: { selfFilterEnabled: true } }] });
+            }
+            this.host.applyJsonFilter(filter, "general", "selfFilter", powerbi.FilterAction.merge);
+        }
+        if (this.refreshWait) clearTimeout(this.refreshWait.timer);
+        if (report) this.setStatus("Henter data…");
+        this.refreshWait = {
+            report,
+            timer: window.setTimeout(() => {
+                const wait = this.refreshWait;
+                this.refreshWait = null;
+                if (wait?.report) {
+                    this.setStatus("Fikk ikke hentet nye data automatisk. Trykk Oppdater (Refresh) i Power BI.", true);
+                }
+            }, 10000)
+        };
+    }
+
+    /** Called when new data arrives: ends a pending refresh. */
+    private noteRefreshed(): void {
+        const wait = this.refreshWait;
+        if (!wait) return;
+        clearTimeout(wait.timer);
+        this.refreshWait = null;
+        if (wait.report) this.setStatus(`Oppdatert ${new Date().toLocaleTimeString(this.host.locale)}.`);
+    }
+
+    /**
+     * Settings button: the connection test is for the report owner, behind a
+     * password. This only hides it from ordinary users; the password is in the
+     * visual's code, so it is not a security control.
+     */
+    private openAdmin(): void {
+        if (this.adminUnlocked) {
+            void this.testConnection();
+            return;
+        }
+        const el = this.diagEl;
+        if (el.style.display !== "none" && el.querySelector(".at-admin")) {
+            el.style.display = "none";
+            return;
+        }
+        el.replaceChildren();
+        el.classList.remove("ok");
+        el.classList.add("admin");
+        el.style.display = "";
+        const form = document.createElement("form");
+        form.className = "at-admin";
+        const label = document.createElement("label");
+        label.textContent = "Passord for tilkoblingstest: ";
+        const pw = document.createElement("input");
+        pw.type = "password";
+        pw.autocomplete = "off";
+        pw.setAttribute("aria-label", "Passord");
+        label.appendChild(pw);
+        const start = document.createElement("button");
+        start.type = "submit";
+        start.className = "at-admin-start";
+        start.textContent = "Start test";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "at-diag-close";
+        cancel.textContent = "✕";
+        cancel.title = "Lukk";
+        cancel.setAttribute("aria-label", "Lukk");
+        cancel.addEventListener("click", () => { el.style.display = "none"; });
+        const msg = document.createElement("span");
+        msg.className = "at-admin-msg";
+        form.append(label, start, msg, cancel);
+        form.addEventListener("submit", e => {
+            e.preventDefault();
+            if (pw.value === ADMIN_PASSWORD) {
+                this.adminUnlocked = true;
+                void this.testConnection();
+            } else {
+                msg.textContent = "Feil passord.";
+                pw.select();
+            }
+        });
+        el.appendChild(form);
+        pw.focus();
     }
 
     /** Runs the step-by-step connection test and shows the result above the table. */
@@ -367,6 +510,7 @@ export class Visual implements IVisual {
         el.replaceChildren();
         el.style.display = "";
         el.classList.toggle("ok", !!result?.ok);
+        el.classList.remove("admin");
 
         const head = document.createElement("div");
         head.className = "at-diag-head";
@@ -429,6 +573,7 @@ export class Visual implements IVisual {
             commentHeader: t.commentHeader.value || "Kommentar",
             categories: parseCategories(t.categories.value),
             colorCategories: t.colorCategories.value,
+            showCategory: t.showCategory.value,
             rows: rows.map(r => ({
                 values: r.raw ?? r.cells,
                 category: model.category(r.id),
@@ -476,6 +621,11 @@ export class Visual implements IVisual {
         const t = this.settings.tableCard;
         const categories = parseCategories(t.categories.value);
         this.updateFilterOptions(categories);
+        this.filterEl.style.display = t.showCategory.value ? "" : "none";
+        if (!t.showCategory.value && this.filterEl.value !== FILTER_ALL) {
+            this.filterEl.value = FILTER_ALL;
+            this.table.setCategoryFilter(FILTER_ALL);
+        }
         const show = !!this.model && !this.model.isEmpty;
         this.table.element.style.display = show ? "" : "none";
         if (show) {
@@ -485,6 +635,7 @@ export class Visual implements IVisual {
                 categoryHeader: t.categoryHeader.value,
                 commentHeader: t.commentHeader.value,
                 colorCategories: t.colorCategories.value,
+                showCategory: t.showCategory.value,
                 fontSize: Math.min(Math.max(t.fontSize.value, 8), 24),
                 conflicts: this.conflicts
             });

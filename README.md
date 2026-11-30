@@ -5,12 +5,12 @@ Power BI-tabell der hver rad får en **kategori** (*Justert*, *Ikke justert*, *K
 | Mappe | Innhold |
 |---|---|
 | [AssessmentVisual](AssessmentVisual/) | Power BI custom visual. Se [README](AssessmentVisual/README.md) for felter, oppsett og bruk. |
-| [AzureFunction](AzureFunction/) | Azure Function `saveAssessment` (`POST /api/assessment/save`) |
-| [database](database/) | `assessment.sql`: tabeller, historikk, lagringsprosedyre og views. `assessment_portal.sql`: samme, uten `GO`, for Query editor i Azure-portalen. |
+| [AzureFunction](AzureFunction/) | Azure Functions `saveAssessment` (`POST /api/assessment/save`) og `saveDriftOppdrag` (`POST /api/driftoppdrag/save`). Felles kode i `src/lib/writeback.js`. Test: `npm test`. |
+| [database](database/) | `assessment.sql`: tabeller, historikk, lagringsprosedyre og views. `assessment_portal.sql`: samme, uten `GO`, for Query editor i Azure-portalen. `driftoppdrag.sql` / `driftoppdrag_portal.sql`: egen tabell med beløps-snapshot for Driftsrapport Oppdrag. |
 
 Åpne `MasterTable.code-workspace` i VS Code.
 
-**Steg for steg med sjekkliste: se [OPPSETT.md](OPPSETT.md).** Oppsettet er for bedriftsnett med private endpoints: eksisterende Function App, deploy fra en maskin på nettet, og gateway for Power BI Service. Seksjonene under er for lokal utvikling.
+**Steg for steg med sjekkliste: se [OPPSETT.md](OPPSETT.md).** Driftsrapport Oppdrag (egen tabell, beløps-snapshot): se [DRIFTOPPDRAG.md](DRIFTOPPDRAG.md). Oppsettet er for bedriftsnett med private endpoints: eksisterende Function App, deploy fra en maskin på nettet, og gateway for Power BI Service. Seksjonene under er for lokal utvikling.
 
 ## Kom i gang (lokal test)
 
@@ -22,7 +22,7 @@ Power BI-tabell der hver rad får en **kategori** (*Justert*, *Ikke justert*, *K
 
 ## Deploy til Azure
 
-`AssessmentVisual/dist/MasterTable-function.zip` er en ferdig deploy-pakke (funksjonen med `node_modules`). Den kan deployes uten Node: `az functionapp deployment source config-zip -g <rg> -n <app> --src MasterTable-function.zip`. Bygg den på nytt etter kodeendringer: kopier `host.json`, `package.json`, `package-lock.json` og `src/functions` til en tom mappe, kjør `npm ci --omit=dev` og zip innholdet (med `host.json` i roten).
+`AssessmentVisual/dist/MasterTable-function.zip` er en ferdig deploy-pakke (funksjonen med `node_modules`). Den kan deployes uten Node: `az functionapp deployment source config-zip -g <rg> -n <app> --src MasterTable-function.zip`. Bygg den på nytt etter kodeendringer: kopier `host.json`, `package.json`, `package-lock.json` og hele `src` til en tom mappe, kjør `npm ci --omit=dev` og zip innholdet (med `host.json` i roten, og `/` i stiene: bruk `[IO.Compression.ZipFile]::CreateFromDirectory` i PowerShell 7, ikke `Compress-Archive` i Windows PowerShell 5).
 
 Med Node og Core Tools:
 

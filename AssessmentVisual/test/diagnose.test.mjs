@@ -105,4 +105,11 @@ const okApi = (nettest, seen) => async (u, i) => {
     assert.match(r.conclusion, /Hele veien virker/);
 }
 
+// driftoppdrag endpoint is a valid path
+{
+    const r = await diagnose("https://func-x.azurewebsites.net/api/driftoppdrag/save", KEY, { fetch: okApi({ sqlServer: "s", dns: { addresses: ["10.1.2.3"], private: true }, tcp1433: { open: true, ms: 12 } }), webAccess: allowed });
+    assert.equal(r.steps[0].status, "ok");
+    assert.equal(r.ok, true);
+}
+
 console.log("Diagnose tests passed");

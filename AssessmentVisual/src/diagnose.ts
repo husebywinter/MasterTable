@@ -126,12 +126,12 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
     const url = buildUrl(endpoint, functionKey);
     const parsed = new URL(url);
     const hasKey = !!parsed.searchParams.get("code");
-    const pathOk = /\/api\/assessment\/save\/?$/i.test(parsed.pathname);
+    const pathOk = /\/api\/(assessment|driftoppdrag)\/save\/?$/i.test(parsed.pathname);
     steps.push({
         name: "Innstillinger",
         status: pathOk && hasKey ? "ok" : "warn",
         detail: `Kaller ${maskUrl(url)}`
-            + (pathOk ? "" : ". Adressen slutter ikke på /api/assessment/save.")
+            + (pathOk ? "" : ". Adressen slutter ikke på /api/assessment/save eller /api/driftoppdrag/save.")
             + (hasKey ? "" : ". Function key mangler (ingen ?code= og tomt nøkkelfelt).")
     });
 
@@ -197,7 +197,7 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
         const byStatus: Record<number, string> = {
             401: "Feil eller manglende function key (HTTP 401). Kopier nøkkelen på nytt via «Get function URL».",
             403: "Avvist (HTTP 403): nettverkssperre (Access restrictions) eller feil nøkkel.",
-            404: "Fant ikke funksjonen (HTTP 404). Sjekk at URL-en slutter på /api/assessment/save og at funksjonen er deployet."
+            404: "Fant ikke funksjonen (HTTP 404). Sjekk at URL-en slutter på /api/assessment/save (eller /api/driftoppdrag/save) og at den nyeste funksjonspakken er deployet."
         };
         const detail = byStatus[res.status] ?? `Uventet svar: HTTP ${res.status}${text ? ` – ${text.slice(0, 200)}` : ""}`;
         steps.push({ name: "Funksjon og nøkkel", status: "fail", detail });

@@ -13,7 +13,7 @@ class WriteBackCard extends FormattingSettingsCard {
     endpoint = new formattingSettings.TextInput({
         name: "endpoint",
         displayName: "Function URL",
-        description: "f.eks. https://<app>.azurewebsites.net/api/assessment/save",
+        description: "…/api/assessment/save (vw_Assessment) eller …/api/driftoppdrag/save (Driftsrapport Oppdrag)",
         placeholder: "https://<app>.azurewebsites.net/api/assessment/save",
         value: ""
     });
@@ -29,7 +29,7 @@ class WriteBackCard extends FormattingSettingsCard {
     context = new formattingSettings.TextInput({
         name: "context",
         displayName: "Kontekst",
-        description: "Skiller tabeller som bruker samme database, f.eks. Ratejustering. Filtrer vw_Assessment på samme verdi.",
+        description: "Skiller rapporter, f.eks. Ratejustering. For driftoppdrag: WIP, Kundefordringer, OppNedskrivning eller Risiko.",
         placeholder: "Ratejustering",
         value: ""
     });
@@ -58,6 +58,13 @@ class TableCard extends FormattingSettingsCard {
         name: "fontSize",
         displayName: "Tekststørrelse",
         value: 12
+    });
+
+    showCategory = new formattingSettings.ToggleSwitch({
+        name: "showCategory",
+        displayName: "Vis kategori",
+        description: "Slå av for bare kommentar. Feltet Kategori (lagret) trengs da ikke.",
+        value: true
     });
 
     categories = new formattingSettings.TextInput({
@@ -91,7 +98,7 @@ class TableCard extends FormattingSettingsCard {
     name: string = "table";
     displayName: string = "Tabell";
     slices: Array<FormattingSettingsSlice> = [
-        this.title, this.fontSize, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories
+        this.title, this.fontSize, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories
     ];
 }
 

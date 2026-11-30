@@ -4,7 +4,8 @@
         "module": "commonjs",
         "moduleResolution": "node",
         "lib": [
-            "es2022", "dom"
+            "es2022",
+            "dom"
         ],
         "outDir": "./.tmp/test",
         "skipLibCheck": true,
@@ -15,6 +16,7 @@
         "./src/format.ts",
         "./src/export.ts",
         "./src/diagnose.ts",
-        "./src/api.ts"
+        "./src/api.ts",
+        "./src/refresh.ts"
     ]
 }

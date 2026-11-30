@@ -31,6 +31,12 @@
             "description": "Lagret kommentar, f.eks. MAX(vw_Assessment[Comment])"
         },
         {
+            "name": "snapshot",
+            "kind": "Measure",
+            "displayName": "Snapshot-beløp",
+            "description": "Valgfritt. Beløpet som lagres sammen med kommentaren (det brukeren så da raden ble lagret), f.eks. [WIP]. Brukes mot /api/driftoppdrag/save."
+        },
+        {
             "name": "user",
             "kind": "Measure",
             "displayName": "Bruker",
@@ -57,6 +63,9 @@
                         "max": 1
                     },
                     "user": {
+                        "max": 1
+                    },
+                    "snapshot": {
                         "max": 1
                     }
                 }
@@ -91,6 +100,11 @@
                         },
                         {
                             "for": {
+                                "in": "snapshot"
+                            }
+                        },
+                        {
+                            "for": {
                                 "in": "user"
                             }
                         }
@@ -105,6 +119,24 @@
         }
     ],
     "objects": {
+        "general": {
+            "properties": {
+                "selfFilter": {
+                    "type": {
+                        "filter": {
+                            "selfFilter": true
+                        }
+                    }
+                },
+                "selfFilterEnabled": {
+                    "type": {
+                        "operations": {
+                            "searchEnabled": true
+                        }
+                    }
+                }
+            }
+        },
         "writeBack": {
             "properties": {
                 "endpoint": {
@@ -139,6 +171,11 @@
                 "fontSize": {
                     "type": {
                         "numeric": true
+                    }
+                },
+                "showCategory": {
+                    "type": {
+                        "bool": true
                     }
                 },
                 "categories": {
