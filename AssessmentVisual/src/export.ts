@@ -14,6 +14,7 @@ export interface ExportRow {
     values: RawValue[];
     category: string | null;
     comment: string | null;
+    previous?: string | null;
     dirty: boolean;
 }
 
@@ -26,6 +27,8 @@ export interface ExportInput {
     colorCategories: boolean;
     /** false = no category column (default true). */
     showCategory?: boolean;
+    /** Header of a "Forrige kommentar" column after the comment; omitted when not set. */
+    previousHeader?: string;
     rows: ExportRow[];
 }
 
@@ -58,7 +61,8 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         alignment: { vertical: "center" }
     };
     const withCategory = input.showCategory !== false;
-    const header = [...input.columns.map(c => c.header), ...(withCategory ? [input.categoryHeader] : []), input.commentHeader]
+    const header = [...input.columns.map(c => c.header), ...(withCategory ? [input.categoryHeader] : []), input.commentHeader,
+        ...(input.previousHeader ? [input.previousHeader] : [])]
         .map(v => ({ v, t: "s", s: headerStyle }));
 
     const border = { bottom: BORDER };
@@ -84,15 +88,17 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
             v: r.comment ?? "", t: "s",
             s: { border, alignment: { wrapText: true, vertical: "top" }, ...(r.dirty ? { fill: dirtyFill } : {}) }
         });
+        if (input.previousHeader) cells.push({ v: r.previous ?? "", t: "s", s: { border, font: { color: { rgb: "605E5C" } } } });
         return cells;
     });
 
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows], { cellDates: true });
     const nCols = header.length;
     ws["!cols"] = header.map((h, c) => {
+        if (input.previousHeader && c >= nCols - 2) return { wch: 50 };
         if (c === nCols - 1) return { wch: 60 };
         const longest = Math.max(String(h.v).length, ...rows.slice(0, 500).map(r => displayLength((r[c] as { v: unknown }).v)));
-        return { wch: Math.min(Math.max(longest + 2, 8), withCategory && c === nCols - 2 ? 22 : 45) };
+        return { wch: Math.min(Math.max(longest + 2, 8), withCategory && c === nCols - (input.previousHeader ? 3 : 2) ? 22 : 45) };
     });
     ws["!freeze"] = { xSplit: 0, ySplit: 1 };
     ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: nCols - 1 } }) };

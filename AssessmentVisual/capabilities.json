@@ -4,7 +4,7 @@
             "name": "key",
             "kind": "Grouping",
             "displayName": "Radnøkkel",
-            "description": "1-3 felt som identifiserer raden og lagres som Key1-Key3, f.eks. Prosjektnummer og År. Vises som kolonner."
+            "description": "1-3 felt som identifiserer raden, f.eks. Kundenummer. Med Statusdato legges måneden til automatisk (da maks 2 felt)."
         },
         {
             "name": "details",
@@ -37,6 +37,18 @@
             "description": "Valgfritt. Beløpet som lagres sammen med kommentaren (det brukeren så da raden ble lagret), f.eks. [WIP]. Brukes mot /api/driftoppdrag/save."
         },
         {
+            "name": "statusDate",
+            "kind": "Measure",
+            "displayName": "Statusdato",
+            "description": "Valgfritt. Datoen rapporten viser, f.eks. [MaxDate]. Kommentarer lagres på måneden (YYYYMM) til denne datoen, så Radnøkkel trenger bare kunden."
+        },
+        {
+            "name": "previousComment",
+            "kind": "Measure",
+            "displayName": "Forrige kommentar",
+            "description": "Valgfritt. Siste tidligere kommentar, vist i grått i tomme felt. Kan starte med måned: \"202610|tekst\"."
+        },
+        {
             "name": "user",
             "kind": "Measure",
             "displayName": "Bruker",
@@ -66,6 +78,12 @@
                         "max": 1
                     },
                     "snapshot": {
+                        "max": 1
+                    },
+                    "statusDate": {
+                        "max": 1
+                    },
+                    "previousComment": {
                         "max": 1
                     }
                 }
@@ -101,6 +119,16 @@
                         {
                             "for": {
                                 "in": "snapshot"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "statusDate"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "previousComment"
                             }
                         },
                         {

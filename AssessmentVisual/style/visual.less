@@ -235,3 +235,17 @@ table.at-table {
 .at-admin-start { font: inherit; padding: 2px 10px; border: 1px solid @sel; background: @sel; color: #fff; cursor: pointer; }
 .at-admin-msg { color: @error; }
 .at-admin .at-diag-close { margin-left: auto; }
+
+.at-table .at-cmt { display: flex; align-items: center; gap: 4px; }
+.at-table .at-cmt input { flex: 1; }
+.at-table .c-comment input::placeholder { color: #8a8886; font-style: italic; }
+.at-use {
+    flex: none; font: inherit; font-size: 11px; line-height: 16px; padding: 0 6px;
+    border: 1px solid @sel; color: @sel; background: #fff; cursor: pointer;
+    &:hover { background: #eef4fb; }
+}
+.at-badge {
+    margin-left: 6px; padding: 1px 8px; background: #eef4fb; color: @sel; white-space: nowrap;
+    &:empty { display: none; }
+    &.error { background: #fde7e9; color: @error; }
+}

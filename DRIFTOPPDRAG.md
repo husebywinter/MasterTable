@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.0.6.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
+Samme Function App og samme visual (Vurderingstabell **v1.1.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
 
 ## Tabellen
 
@@ -31,28 +31,51 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.0.6.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.1.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
-  - **Datotabellen** må ha en månedsnøkkel som heltall YYYYMM (f.eks. `MonthKey = YEAR([Date]) * 100 + MONTH([Date])`). Bruk *ikke* `MonthAndYearName` som nøkkel: navnet avhenger av språk, og lagringen avvises.
-  - **Hent views** med lagringsmodus **DirectQuery** (ikke Import): `vw_DriftOppdrag_WIP`, `vw_DriftOppdrag_Kundefordringer`, `vw_DriftOppdrag_OppNedskrivning`, `vw_DriftOppdrag_Risiko`. Faktatabellene kan fortsatt være Import. Se «Hvorfor vises ikke lagrede kommentarer etter oppdatering?» under.
-  - **Relasjon:** viewene har `RowKey` = `202611|100234`. Lag samme kolonne i faktatabellen, f.eks. i Power Query: `Text.From([MonthKey]) & "|" & Text.From([Kundenummer])`. Koble view → fakta på `RowKey` (én-til-mange, enkel retning fra viewet).
+  - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
+  - `CustomerNo` er tekst i databasen. Er `Kundenummer` et tall i modellen, endre typen på `CustomerNo` i Power Query (Endre type › Heltall), så de matcher.
+  - **Sidefilter** på hver side: `vw_DriftOppdragComment[Report]` = `WIP` (henholdsvis `Kundefordringer`, `OppNedskrivning`, `Risiko`). Da kan alle sidene bruke de samme målene.
 
-- [ ] **5. Mål per side** (eksempel for WIP)
+- [ ] **5. Tre mål (felles for alle sidene)**
+  Bytt `Kunde[Kundenummer]` med kolonnen du bruker som radnøkkel, og `[MaxDate]` med målet for Status per dato.
   ```DAX
-  WIP Kommentar       = MAX ( vw_DriftOppdrag_WIP[Comment] )
-  Bruker              = USERPRINCIPALNAME ()
+  Statusdato = [MaxDate]
+
+  Kommentar =
+  VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+  RETURN
+      CALCULATE (
+          MAX ( vw_DriftOppdragComment[Comment] ),
+          vw_DriftOppdragComment[MonthKey] = m,
+          TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+      )
+
+  Forrige kommentar =
+  VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+  VAR kunde = TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+  VAR siste =
+      CALCULATE ( MAX ( vw_DriftOppdragComment[MonthKey] ), vw_DriftOppdragComment[MonthKey] < m, kunde )
+  VAR tekst =
+      CALCULATE ( MAX ( vw_DriftOppdragComment[Comment] ), vw_DriftOppdragComment[MonthKey] = siste, kunde )
+  RETURN IF ( NOT ISBLANK ( tekst ), siste & "|" & tekst )
+
+  Bruker = USERPRINCIPALNAME ()
   ```
+  `Forrige kommentar` sender måneden foran teksten (`202610|Venter på …`). Visualen viser det som «Okt: Venter på …» og tar bare med teksten når brukeren klikker *Bruk*.
 
 - [ ] **6. Visualen på hver side**
 
   | Felt i visualen | Innhold |
   |---|---|
-  | Radnøkkel | `MonthKey`, så `Kundenummer` (nøyaktig to, i denne rekkefølgen) |
-  | Infokolonner | `MonthAndYearName`, `Kundenavn` |
+  | Radnøkkel | `Kunde[Kundenummer]` (bare kunden – måneden kommer fra statusdatoen) |
+  | Infokolonner | `Kundenavn` |
   | Verdier | `[WIP]` |
-  | Kommentar (lagret) | `[WIP Kommentar]` |
+  | Kommentar (lagret) | `[Kommentar]` |
   | **Snapshot-beløp** | `[WIP]` – beløpet som lagres sammen med kommentaren |
+  | **Statusdato** | `[Statusdato]` |
+  | **Forrige kommentar** | `[Forrige kommentar]` |
   | Bruker | `[Bruker]` |
 
   **Format › Write-back**
@@ -60,9 +83,15 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   - Function key: samme `default`-nøkkel som før
   - Kontekst: `WIP` (de andre sidene: `Kundefordringer`, `OppNedskrivning`, `Risiko`)
 
-  **Format › Tabell › Vis kategori:** Av. Da vises bare kommentarfeltet, og feltet *Kategori (lagret)* trengs ikke.
+  **Format › Tabell › Vis kategori:** Av.
 
-  **Topp 10:** Filtre på visualen › `Kundenavn` › *Top N* › 10 etter `[WIP]`. Velg måned med en slicer på `MonthAndYearName`.
+  **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
+
+  **Slik oppfører den seg**
+  - Verktøylinjen viser «Status per 30.11.2026 · november 2026». Kommentarer lagres på den måneden.
+  - Har kunden ingen kommentar for måneden, vises siste tidligere kommentar i grått («Okt: …», «Des 2025: …»). *Bruk* (eller Ctrl+Enter i feltet) tar den med, så kan den endres før lagring.
+  - Velges en annen dato i datofilteret, følger måned, tall og kommentarer med. Står filteret på «Alle», brukes `[MaxDate]` (siste dato).
+  - Mangler statusdatoen, står det «Statusdato mangler» i rødt, og lagring sperres.
 
 - [ ] **7. Test**
   Klikk puls-knappen i visualen, skriv passordet `admin` og trykk *Start test* (alle steg grønne), skriv en kommentar og lagre. Sjekk i Query editor:

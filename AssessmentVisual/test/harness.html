@@ -45,39 +45,53 @@ const projects = [
   ["P-1006", "Norsk Hydro",                   1500, 0.06]
 ];
 
-// ── ?drift: Driftsrapport Oppdrag, WIP-siden (topp 10 kunder, november 2026) ──
+// ── ?drift: Driftsrapport Oppdrag, WIP-siden: én rad per kunde, måned fra statusdatoen ──
 const DRIFT = location.search.includes("drift");
 if (DRIFT) {
   db.clear();
-  db.set("202611|100100", { category: "Til oppfølging", comment: "Faktureres i desember etter godkjent sluttrapport", amount: 4380000, modifiedBy: "kari@firma.no" });
-  db.set("202611|100114", { category: "Avklart", comment: "Avtalt delfakturering med kunde", amount: 2150000, modifiedBy: "per@firma.no" });
-  db.set("202611|100121", { category: "Under arbeid", comment: "Venter på endringsordre", amount: 1720000, modifiedBy: "kari@firma.no" });
+  db.set("202611|100100", { comment: "Faktureres i desember etter godkjent sluttrapport", amount: 4380000, modifiedBy: "kari@firma.no" });
+  db.set("202610|100100", { comment: "Sluttrapport under godkjenning", amount: 4120000, modifiedBy: "kari@firma.no" });
+  db.set("202610|100114", { comment: "Avtalt delfakturering med kunde", amount: 2150000, modifiedBy: "per@firma.no" });
+  db.set("202610|100121", { comment: "Venter på endringsordre", amount: 1720000, modifiedBy: "kari@firma.no" });
+  db.set("202609|100135", { comment: "Tvist om tillegg, se sak 4411", amount: 1350000, modifiedBy: "per@firma.no" });
+  db.set("202512|100142", { comment: "Rammeavtale fornyet", amount: 900000, modifiedBy: "per@firma.no" });
+  const bar = document.querySelector(".bar");
+  bar.insertAdjacentHTML("beforeend", ` <label>Status per dato: <select id="statusdate">
+    <option value="2026-11-30">30.11.2026</option><option value="2026-10-31">31.10.2026</option>
+    <option value="2026-09-30">30.09.2026</option><option value="">(ingen dato)</option></select></label>`);
+  setTimeout(() => document.getElementById("statusdate").addEventListener("change", () => update()), 0);
 }
 // Power BI's query cache (drift mode): the visual sees this snapshot until a new filter makes the query new
 let cached = new Map(db);
 const customers = [
-  [100100, "Statens vegvesen", 4615000], [100107, "Equinor", 3719790], [100114, "Nye Veier", 2150000],
-  [100121, "Bane NOR", 1985000], [100128, "Oslo kommune", 1640500], [100135, "Statkraft", 1388000],
-  [100142, "Hydro", 1204300], [100149, "Avinor", 998750], [100156, "Bergen kommune", 812000], [100163, "Statsbygg", 690400]
+  [100100, "Statens vegvesen", [4615000, 4380000, 4120000]], [100107, "Equinor", [3719790, 3550000, 2980000]],
+  [100114, "Nye Veier", [2150000, 2150000, 1900000]], [100121, "Bane NOR", [1985000, 1720000, 1690000]],
+  [100128, "Oslo kommune", [1640500, 1210000, 980000]], [100135, "Statkraft", [1388000, 1402000, 1350000]],
+  [100142, "Hydro", [1204300, 990000, 1010000]], [100149, "Avinor", [998750, 1104000, 870000]],
+  [100156, "Bergen kommune", [812000, 640000, 720000]], [100163, "Statsbygg", [690400, 702000, 655000]]
 ];
 function driftDataView() {
   const cols = [
-    { displayName: "MonthKey", queryName: "Dato.MonthKey", roles: { key: true }, rolesIndex: { key: [0] }, type: { integer: true, numeric: true } },
-    { displayName: "Kundenummer", queryName: "Kunde.Kundenummer", roles: { key: true }, rolesIndex: { key: [1] }, type: { integer: true, numeric: true } },
-    { displayName: "Måned", roles: { details: true }, rolesIndex: { details: [0] }, type: { text: true } },
-    { displayName: "Kundenavn", roles: { details: true }, rolesIndex: { details: [1] }, type: { text: true } },
-    { displayName: "WIP", roles: { values: true }, rolesIndex: { values: [0] }, type: { numeric: true }, format: "#,0" },
+    { displayName: "Kundenummer", queryName: "Kunde.Kundenummer", roles: { key: true }, rolesIndex: { key: [0] }, type: { integer: true, numeric: true } },
+    { displayName: "Kundenavn", roles: { details: true }, rolesIndex: { details: [0] }, type: { text: true } },
+    { displayName: "WIP", roles: { values: true, snapshot: true }, rolesIndex: { values: [0], snapshot: [0] }, type: { numeric: true }, format: "#,0" },
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
-    { displayName: "WIP (snapshot)", roles: { snapshot: true }, type: { numeric: true } },
+    { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
+    { displayName: "Forrige kommentar", roles: { previousComment: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } }
   ];
-  const rows = customers.map(([no, name, wip]) => {
-    const s = cached.get("202611|" + no);
-    return [202611, no, "november 2026", name, wip, s?.comment ?? null, wip, "ola@firma.no"];
-  });
+  const v = document.getElementById("statusdate")?.value ?? "2026-11-30";
+  const date = v ? new Date(v + "T00:00:00") : null;
+  const m = date ? date.getFullYear() * 100 + date.getMonth() + 1 : 202611;
+  const i = m === 202611 ? 0 : m === 202610 ? 1 : 2;
+  // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
+  const prev = no => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < m && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
+  const rows = customers
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date, prev(no), "ola@firma.no"])
+    .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder, november 2026", showCategory: false } } },
+      table: { title: "WIP – topp 10 kunder", showCategory: false } } },
     table: { columns: cols, rows } }];
 }
 

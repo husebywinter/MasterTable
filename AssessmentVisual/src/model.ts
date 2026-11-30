@@ -11,6 +11,8 @@
  * This module has no Power BI dependencies so it can be tested in plain Node.
  */
 
+import { Previous } from "./period";
+
 export type Text = string | null;
 
 /** One row from the data view, already normalised. */
@@ -26,6 +28,8 @@ export interface SourceRow {
     comment: Text;
     /** Snapshot amount (the "Snapshot-beløp" field); undefined when the field is not in use. */
     amount?: number | null;
+    /** Latest earlier comment (the "Forrige kommentar" field), shown as a hint in an empty comment. */
+    previous?: Previous | null;
 }
 
 export interface Row extends SourceRow {
@@ -131,6 +135,7 @@ export class AssessmentModel {
                 // Same key twice (e.g. a details column with several values): keep the first, but a stored value wins over blank
                 existing.category ??= norm(s.category);
                 existing.comment ??= norm(s.comment);
+                existing.previous ??= s.previous;
                 continue;
             }
             const row: Row = { ...s, id, category: norm(s.category), comment: norm(s.comment) };

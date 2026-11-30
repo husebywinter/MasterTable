@@ -21,6 +21,7 @@ import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter } from "./refresh";
+import { monthKey, parsePrevious, statusText, toDate } from "./period";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -49,6 +50,8 @@ interface ColumnIndex {
     comment: number;
     user: number;
     snapshot: number;
+    statusDate: number;
+    previous: number;
 }
 
 export class Visual implements IVisual {
@@ -91,6 +94,11 @@ export class Visual implements IVisual {
     /** Set while waiting for fresh data after the refresh button; the timer reports a refresh that never came. */
     private refreshWait: { timer: number; report: boolean } | null = null;
     private selfFilterEnabled = false;
+    /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
+    private statusMonth: number | null = null;
+    /** Statusdato is in the field well but has no value: saving is blocked. */
+    private statusMissing = false;
+    private readonly badgeEl: HTMLElement;
     private readonly format: ValueFormat;
 
     constructor(options: VisualConstructorOptions) {
@@ -137,6 +145,10 @@ export class Visual implements IVisual {
         changedLabel.append(this.changedEl, document.createTextNode("Bare endrede"));
         toolbar.appendChild(changedLabel);
 
+        this.badgeEl = document.createElement("span");
+        this.badgeEl.className = "at-badge";
+        toolbar.appendChild(this.badgeEl);
+
         this.statusEl = document.createElement("span");
         this.statusEl.className = "at-status";
         toolbar.appendChild(this.statusEl);
@@ -156,6 +168,10 @@ export class Visual implements IVisual {
             onCategory: (id, v) => this.edit(id, () => this.model.setCategory(id, v)),
             onComment: (id, v) => this.edit(id, () => this.model.setComment(id, v)),
             onRevert: id => this.edit(id, () => this.model.revert(id)),
+            onUsePrevious: id => {
+                const prev = this.model?.row(id)?.previous;
+                if (prev) this.edit(id, () => this.model.setComment(id, prev.text));
+            },
             onSave: () => void this.save()
         });
 
@@ -221,14 +237,17 @@ export class Visual implements IVisual {
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
         this.formats = idx.shown.map(i => (cols[i].roles?.values ? cols[i].format : undefined));
         const rows = dataView.table.rows;
+        this.readStatusDate(rows, idx.statusDate);
+        const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
         const source: SourceRow[] = rows.map(row => ({
-            keys: idx.keys.map(i => keyText(row[i] as PrimitiveValue)),
+            keys: [...month, ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))],
             cells: idx.shown.map(i => this.cellText(row[i], cols[i])),
             sort: idx.shown.map(i => Visual.sortValue(row[i] as PrimitiveValue)),
             raw: idx.shown.map(i => (Visual.isBlank(row[i]) ? null : row[i] as RawValue)),
             category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
             comment: Visual.text(row[idx.comment]),
-            amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined
+            amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
+            previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
         }));
         const overlaid = applySaved(source, this.saved);
         if (this.checkAfterSave) {
@@ -255,15 +274,35 @@ export class Visual implements IVisual {
             .filter(x => x.c.roles?.[role])
             .sort((a, b) => Visual.roleIndex(a.c, role) - Visual.roleIndex(b.c, role))
             .map(x => x.i);
-        const keys = byRole("key").slice(0, 3);
+        const statusDate = byRole("statusDate")[0] ?? -1;
+        // With Statusdato the month is the first key, so at most two key fields
+        const keys = byRole("key").slice(0, statusDate >= 0 ? 2 : 3);
         return {
             keys,
             shown: [...keys, ...byRole("details"), ...byRole("values")],
             category: byRole("category")[0] ?? -1,
             comment: byRole("comment")[0],
             user: byRole("user")[0] ?? -1,
-            snapshot: byRole("snapshot")[0] ?? -1
+            snapshot: byRole("snapshot")[0] ?? -1,
+            statusDate,
+            previous: byRole("previousComment")[0] ?? -1
         };
+    }
+
+    /** Reads the Statusdato measure (same value on every row) and shows it in the toolbar. */
+    private readStatusDate(rows: powerbi.DataViewTableRow[], col: number): void {
+        this.badgeEl.classList.remove("error");
+        if (col < 0) {
+            this.statusMonth = null;
+            this.statusMissing = false;
+            this.badgeEl.textContent = "";
+            return;
+        }
+        const date = rows.map(r => toDate(r[col])).find(Boolean) ?? null;
+        this.statusMonth = date ? monthKey(date) : null;
+        this.statusMissing = !date && rows.length > 0;
+        this.badgeEl.textContent = date ? statusText(date) : this.statusMissing ? "Statusdato mangler" : "";
+        this.badgeEl.classList.toggle("error", this.statusMissing);
     }
 
     /** Position of the field in its well (rolesIndex is set at runtime but missing from the API typings). */
@@ -339,6 +378,11 @@ export class Visual implements IVisual {
         const endpointError = validateEndpoint(endpoint);
         if (endpointError || !context) {
             this.setStatus(endpointError ?? "Sett Kontekst under Format › Write-back.", true);
+            return;
+        }
+
+        if (this.statusMissing) {
+            this.setStatus("Statusdato mangler – velg en dato i rapporten før du lagrer.", true);
             return;
         }
 
@@ -574,10 +618,12 @@ export class Visual implements IVisual {
             categories: parseCategories(t.categories.value),
             colorCategories: t.colorCategories.value,
             showCategory: t.showCategory.value,
+            previousHeader: model.rows.some(r => r.previous) ? "Forrige kommentar" : undefined,
             rows: rows.map(r => ({
                 values: r.raw ?? r.cells,
                 category: model.category(r.id),
                 comment: model.comment(r.id),
+                previous: r.previous?.text ?? null,
                 dirty: model.isDirty(r.id)
             }))
         });
@@ -636,6 +682,7 @@ export class Visual implements IVisual {
                 commentHeader: t.commentHeader.value,
                 colorCategories: t.colorCategories.value,
                 showCategory: t.showCategory.value,
+                statusMonth: this.statusMonth,
                 fontSize: Math.min(Math.max(t.fontSize.value, 8), 24),
                 conflicts: this.conflicts
             });

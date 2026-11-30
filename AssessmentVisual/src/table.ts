@@ -1,6 +1,7 @@
 "use strict";
 
 import { AssessmentModel, Row } from "./model";
+import { previousLabel } from "./period";
 
 export interface Column {
     header: string;
@@ -15,6 +16,8 @@ export interface TableOptions {
     colorCategories: boolean;
     /** false = comment only, no category column. */
     showCategory: boolean;
+    /** Month of the status date (YYYYMM), for the previous-comment label; null without Statusdato. */
+    statusMonth: number | null;
     fontSize: number;
     /** Row id -> tooltip for rows the server reported as changed by someone else. */
     conflicts: Map<string, string>;
@@ -24,6 +27,8 @@ export interface TableCallbacks {
     onCategory(id: string, value: string | null): void;
     onComment(id: string, value: string | null): void;
     onRevert(id: string): void;
+    /** Copy the previous comment into this row's comment. */
+    onUsePrevious(id: string): void;
     onSave(): void;
 }
 
@@ -220,7 +225,22 @@ export class TableView {
         input.placeholder = "–";
         input.setAttribute("aria-label", opts.commentHeader || "Kommentar");
         input.addEventListener("input", () => this.cb.onComment(r.id, input.value));
-        comTd.appendChild(input);
+        const wrap = document.createElement("div");
+        wrap.className = "at-cmt";
+        wrap.appendChild(input);
+        if (r.previous) {
+            const use = document.createElement("button");
+            use.type = "button";
+            use.className = "at-use";
+            use.textContent = "Bruk";
+            use.title = "Ta med forrige kommentar (Ctrl+Enter i feltet)";
+            use.addEventListener("click", () => {
+                this.usePrevious(r.id, input);
+                input.focus();
+            });
+            wrap.appendChild(use);
+        }
+        comTd.appendChild(wrap);
 
         this.rowEls.set(r.id, tr);
         this.decorateRow(tr, r.id);
@@ -238,9 +258,13 @@ export class TableView {
         const select = tr.querySelector("select");
         if (select) this.decorateCategory(select, cat);
 
-        const input = tr.querySelector("input");
+        const input = tr.querySelector<HTMLInputElement>("input[data-field=comment]");
         if (input.value !== com && document.activeElement !== input) input.value = com;
-        input.title = com;
+        const hint = row?.previous ? previousLabel(row.previous, opts.statusMonth) : "";
+        input.placeholder = hint || "–";
+        input.title = com || hint;
+        const use = tr.querySelector<HTMLElement>(".at-use");
+        if (use) use.style.display = com ? "none" : "";
 
         const catChanged = dirty && cat !== row?.category;
         const comChanged = dirty && (model.comment(id) ?? null) !== row?.comment;
@@ -271,6 +295,13 @@ export class TableView {
         }
     }
 
+    /** Copies the previous comment; the field is written directly since decorateRow leaves a focused field alone. */
+    private usePrevious(id: string, input: HTMLInputElement): void {
+        this.cb.onUsePrevious(id);
+        input.value = this.model?.comment(id) ?? "";
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+
     // ── Keyboard ────────────────────────────────────────────────────────────
 
     private onKeyDown(e: KeyboardEvent): void {
@@ -282,6 +313,11 @@ export class TableView {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
             e.preventDefault();
             this.cb.onSave();
+            return;
+        }
+        if (field === "comment" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            if (!(el as HTMLInputElement).value) this.usePrevious(tr.dataset.id, el as HTMLInputElement);
             return;
         }
         if (e.key === "Escape") {

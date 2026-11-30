@@ -17,6 +17,7 @@
         "./src/export.ts",
         "./src/diagnose.ts",
         "./src/api.ts",
-        "./src/refresh.ts"
+        "./src/refresh.ts",
+        "./src/period.ts"
     ]
 }
