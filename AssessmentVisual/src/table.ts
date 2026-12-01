@@ -21,6 +21,8 @@ export interface TableOptions {
     fontSize: number;
     /** Row id -> tooltip for rows the server reported as changed by someone else. */
     conflicts: Map<string, string>;
+    /** Sort from the format pane (column index, 1 = ascending, -1 = descending); used until the user clicks a header. */
+    defaultSort?: { col: number; dir: 1 | -1 } | null;
 }
 
 export interface TableCallbacks {
@@ -54,6 +56,9 @@ export class TableView {
     private model: AssessmentModel | null = null;
     private opts: TableOptions | null = null;
     private sort: SortKey = null;
+    /** The user clicked a header: their sort wins over the default until the default changes. */
+    private userSorted = false;
+    private lastDefault = "";
     private search = "";
     private categoryFilter = FILTER_ALL;
     private onlyChanged = false;
@@ -98,6 +103,13 @@ export class TableView {
                 caret: active instanceof HTMLInputElement ? active.selectionStart : null }
             : null;
 
+        const def = opts.defaultSort && opts.defaultSort.col < opts.columns.length ? opts.defaultSort : null;
+        const defKey = JSON.stringify(def);
+        if (defKey !== this.lastDefault) {
+            this.lastDefault = defKey;
+            this.userSorted = false;
+        }
+        if (!this.userSorted) this.sort = def;
         if (typeof this.sort?.col === "number" && this.sort.col >= opts.columns.length) this.sort = null;
         this.model = model;
         this.opts = opts;
@@ -131,21 +143,23 @@ export class TableView {
         const opts = this.opts;
         this.thead.replaceChildren();
         const tr = this.thead.insertRow();
-        const add = (text: string, key: number | "category" | "comment", cls: string) => {
+        const add = (text: string, key: number | "category" | "comment", cls: string, first: 1 | -1 = 1) => {
             const th = document.createElement("th");
             th.className = cls;
             th.textContent = text;
             th.title = "Sorter";
             if (this.sort?.col === key) th.classList.add(this.sort.dir === 1 ? "sort-asc" : "sort-desc");
             th.addEventListener("click", () => {
-                this.sort = this.sort?.col !== key ? { col: key, dir: 1 }
-                    : this.sort.dir === 1 ? { col: key, dir: -1 } : null;
+                // Numbers: highest first on the first click; text: A-Z first; the third click clears
+                this.sort = this.sort?.col !== key ? { col: key, dir: first }
+                    : this.sort.dir === first ? { col: key, dir: first === 1 ? -1 : 1 } : null;
+                this.userSorted = true;
                 this.renderHead();
                 this.renderBody();
             });
             tr.appendChild(th);
         };
-        opts.columns.forEach((c, i) => add(c.header, i, c.numeric ? "h-num" : "h-text"));
+        opts.columns.forEach((c, i) => add(c.header, i, c.numeric ? "h-num" : "h-text", c.numeric ? -1 : 1));
         if (opts.showCategory) add(opts.categoryHeader || "Kategori", "category", "h-category");
         add(opts.commentHeader || "Kommentar", "comment", "h-comment");
     }
@@ -172,7 +186,13 @@ export class TableView {
                 sort.col === "category" ? (model.category(r.id) === null ? null : indexOrEnd(order, model.category(r.id)))
                     : sort.col === "comment" ? model.comment(r.id)
                         : r.sort[sort.col];
-            rows = rows.slice().sort((a, b) => compare(value(a), value(b)) * sort.dir);
+            const blank = (v: string | number | null) => v === null || v === "";
+            rows = rows.slice().sort((a, b) => {
+                const va = value(a), vb = value(b);
+                // Blanks last in both directions
+                if (blank(va) || blank(vb)) return blank(va) === blank(vb) ? 0 : blank(va) ? 1 : -1;
+                return compare(va, vb) * sort.dir;
+            });
         }
         return rows;
     }

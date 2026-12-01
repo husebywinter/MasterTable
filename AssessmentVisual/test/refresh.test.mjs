@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { buildRefreshFilter, parseQueryName } = require("../.tmp/test/refresh.js");
+const { buildRefreshFilter, parseQueryName, hasIllegalXml } = require("../.tmp/test/refresh.js");
 
 assert.deepEqual(parseQueryName("Fakta.Kundenummer"), { table: "Fakta", column: "Kundenummer" });
 assert.deepEqual(parseQueryName("'Dato tabell'.MonthKey"), { table: "Dato tabell", column: "MonthKey" });
@@ -25,4 +25,8 @@ assert.ok(n.conditions[0].value < -1e12);
 
 // nothing usable
 assert.equal(buildRefreshFilter([{ queryName: "Sum(x.y)", type: { numeric: true } }], 1), null);
+// no characters that XML rejects (published reports store the filter)
+assert.equal(hasIllegalXml(JSON.stringify(a)), false);
+assert.equal(hasIllegalXml(JSON.stringify({ value: String.fromCharCode(1) + "r7" })), true);
+assert.equal(hasIllegalXml("tab" + String.fromCharCode(9) + "line" + String.fromCharCode(10)), false);
 console.log("Refresh tests passed");

@@ -225,6 +225,25 @@
                     "type": {
                         "bool": true
                     }
+                },
+                "sortColumn": {
+                    "type": {
+                        "text": true
+                    }
+                },
+                "sortDirection": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "desc",
+                                "displayName": "Høyest til lavest"
+                            },
+                            {
+                                "value": "asc",
+                                "displayName": "Lavest til høyest"
+                            }
+                        ]
+                    }
                 }
             }
         },
@@ -261,6 +280,11 @@
                     }
                 },
                 "showOnlyChanged": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showStatusDate": {
                     "type": {
                         "bool": true
                     }

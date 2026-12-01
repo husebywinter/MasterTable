@@ -90,7 +90,7 @@ Svar: `200 {status: "saved" | "duplicate", inserted, updated, deleted}`, `409 {s
 
 - Velg kategori i nedtrekkslisten, skriv kommentar direkte i feltet.
 - Enter / Shift+Enter (og pil opp/ned i kommentarfeltet) flytter til neste/forrige rad. Esc angrer raden. Ctrl+S lagrer.
-- Klikk på en kolonneoverskrift for å sortere. Søk, kategorifilter (inkl. *Uten kategori*) og *Bare endrede* i verktøylinjen. Under **Format › Verktøylinje** velger du hvilke knapper, søkefeltet og *Bare endrede* som vises.
+- Klikk på en kolonneoverskrift for å sortere (tall: høyest først). **Format › Tabell › Sorter etter** gir standardsortering på en verdikolonne, høyest til lavest eller lavest til høyest. Søk, kategorifilter (inkl. *Uten kategori*) og *Bare endrede* i verktøylinjen. Under **Format › Verktøylinje** velger du hvilke knapper, søkefeltet, *Bare endrede* og statusdatoen som vises.
 - Gult betyr ulagret endring. Rødt betyr konflikt med en annen brukers endring.
 - Verktøylinjen har Lagre, Forkast, **Eksporter til Excel** , **Hent oppdaterte data** (pila, tvinger ny spørring via et filter på visualen selv, se `src/refresh.ts`) og **puls-knappen** (tilkoblingstest bak passordet `admin`), som viser trinn for trinn hvor et kall til Function App-en stopper. Eksporten tar med radene som vises (søk, filter og sortering gjelder), med målenes tallformat, fargede kategorier, frosset overskrift og autofilter. Ulagrede kommentarer er gule i filen.
 - Eksporten går via Power BI (`exportVisualsContent`) og krever at tenant-admin tillater eksport fra custom visuals. Er det blokkert, vises en nedlastingslenke i verktøylinjen i stedet.

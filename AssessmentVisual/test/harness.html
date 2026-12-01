@@ -91,13 +91,16 @@ function driftDataView() {
     .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder", showCategory: false }, toolbar: toolbarObject() } },
+      table: { title: "WIP – topp 10 kunder", showCategory: false, ...sortObject() }, toolbar: toolbarObject() } },
     table: { columns: cols, rows } }];
 }
 
 // ?hide=search,changed,save,... -> Format › Verktøylinje toggles off
 const HIDE = (new URLSearchParams(location.search).get("hide") || "").split(",").filter(Boolean);
-const TB = { save: "showSave", discard: "showDiscard", download: "showDownload", refresh: "showRefresh", admin: "showAdmin", search: "showSearch", changed: "showOnlyChanged" };
+const TB = { save: "showSave", discard: "showDiscard", download: "showDownload", refresh: "showRefresh", admin: "showAdmin", search: "showSearch", changed: "showOnlyChanged", status: "showStatusDate" };
+// ?sort=WIP:asc -> Format › Tabell › Sorter etter (desc when no direction)
+const SORT = (new URLSearchParams(location.search).get("sort") || "").split(":");
+const sortObject = () => SORT[0] ? { sortColumn: SORT[0], sortDirection: SORT[1] || "desc" } : {};
 const toolbarObject = () => Object.fromEntries(HIDE.filter(h => TB[h]).map(h => [TB[h], false]));
 
 function dataView() {
@@ -118,7 +121,7 @@ function dataView() {
   });
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://demo.azurewebsites.net/api/assessment/save", functionKey: "x", context: "Ratejustering" },
-      table: { title: "Ratejustering 2026 – vurdering" }, toolbar: toolbarObject() } },
+      table: { title: "Ratejustering 2026 – vurdering", ...sortObject() }, toolbar: toolbarObject() } },
     table: { columns: cols, rows } }];
 }
 

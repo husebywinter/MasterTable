@@ -6,6 +6,12 @@ import FormattingSettingsCard = formattingSettings.SimpleCard;
 import FormattingSettingsSlice = formattingSettings.Slice;
 import FormattingSettingsModel = formattingSettings.Model;
 
+export const SORT_NONE = "";
+export const SORT_DIRECTIONS = [
+    { value: "desc", displayName: "Høyest til lavest" },
+    { value: "asc", displayName: "Lavest til høyest" }
+];
+
 export const DEFAULT_CATEGORIES = "Justert; Ikke justert; Kan ikke justeres";
 
 /** Connection to the Azure Function App that writes to Azure SQL. */
@@ -95,10 +101,27 @@ class TableCard extends FormattingSettingsCard {
         value: true
     });
 
+    /** Items are the value columns of the current data; filled in by the visual (see Visual.fillSortItems). */
+    sortColumn = new formattingSettings.ItemDropdown({
+        name: "sortColumn",
+        displayName: "Sorter etter",
+        description: "Verdikolonnen tabellen sorteres etter når den åpnes. Klikk på en overskrift for å sortere annerledes.",
+        items: [{ value: SORT_NONE, displayName: "Ingen (rekkefølge fra Power BI)" }],
+        value: { value: SORT_NONE, displayName: "Ingen (rekkefølge fra Power BI)" }
+    });
+
+    sortDirection = new formattingSettings.ItemDropdown({
+        name: "sortDirection",
+        displayName: "Sorteringsrekkefølge",
+        items: SORT_DIRECTIONS,
+        value: SORT_DIRECTIONS[0]
+    });
+
     name: string = "table";
     displayName: string = "Tabell";
     slices: Array<FormattingSettingsSlice> = [
-        this.title, this.fontSize, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories
+        this.title, this.fontSize, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories,
+        this.sortColumn, this.sortDirection
     ];
 }
 
@@ -113,12 +136,13 @@ class ToolbarCard extends FormattingSettingsCard {
     showRefresh = toggle("showRefresh", "Hent oppdaterte data");
     showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)");
     showSearch = toggle("showSearch", "Søkefelt");
+    showStatusDate = toggle("showStatusDate", "Statusdato", "«Status per 30.11.2026 · november 2026». Lagring sperres fortsatt hvis datoen mangler.");
     showOnlyChanged = toggle("showOnlyChanged", "Bare endrede");
 
     name: string = "toolbar";
     displayName: string = "Verktøylinje";
     slices: Array<FormattingSettingsSlice> = [
-        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged
+        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate
     ];
 }
 

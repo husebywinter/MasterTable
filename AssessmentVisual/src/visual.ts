@@ -13,14 +13,14 @@ import DataView = powerbi.DataView;
 import DataViewMetadataColumn = powerbi.DataViewMetadataColumn;
 import PrimitiveValue = powerbi.PrimitiveValue;
 
-import { VisualFormattingSettingsModel } from "./settings";
+import { SORT_NONE, VisualFormattingSettingsModel } from "./settings";
 import { AssessmentModel, SavedValue, SourceRow, applySaved, parseCategories, rowId } from "./model";
 import { TableView, Column, FILTER_ALL, FILTER_NONE } from "./table";
 import { ValueFormat, keyText } from "./format";
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
-import { KeyColumn, buildRefreshFilter } from "./refresh";
+import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -102,6 +102,10 @@ export class Visual implements IVisual {
     /** Statusdato is in the field well but has no value: saving is blocked. */
     private statusMissing = false;
     private readonly badgeEl: HTMLElement;
+    /** Value columns (id = queryName) and their position among the visible columns, for "Sorter etter". */
+    private valueColumns: Array<{ id: string; header: string; col: number }> = [];
+    /** A refresh filter saved by v1.2 or older contains a control character; replaced once per session. */
+    private filterChecked = false;
     private readonly format: ValueFormat;
 
     constructor(options: VisualConstructorOptions) {
@@ -208,7 +212,9 @@ export class Visual implements IVisual {
                 }
                 this.noteRefreshed();
                 this.loadData(dataView);
+                this.replaceOldFilter(options, dataView);
             }
+            this.fillSortItems(dataView);
             this.render();
             this.host.eventService.renderingFinished(options);
         } catch (err) {
@@ -239,6 +245,10 @@ export class Visual implements IVisual {
         this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
         this.formats = idx.shown.map(i => (cols[i].roles?.values ? cols[i].format : undefined));
+        this.valueColumns = idx.shown
+            .map((i, col) => ({ c: cols[i], col }))
+            .filter(x => x.c.roles?.values)
+            .map(x => ({ id: x.c.queryName ?? x.c.displayName, header: x.c.displayName, col: x.col }));
         const rows = dataView.table.rows;
         this.readStatusDate(rows, idx.statusDate);
         const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
@@ -269,6 +279,40 @@ export class Visual implements IVisual {
         this.conflicts.forEach((_, id) => { if (!fresh.row(id)) this.conflicts.delete(id); });
         this.model = fresh;
         this.showMessage(fresh.isEmpty ? "Ingen data for gjeldende filter." : "");
+    }
+
+    /**
+     * "Sorter etter" lists the value columns of the current data, so the
+     * dropdown items are set here; the saved choice is matched by queryName.
+     */
+    private fillSortItems(dataView: DataView | undefined): void {
+        const slice = this.settings.tableCard.sortColumn;
+        const none = slice.items[0];
+        const items = [none, ...this.valueColumns.map(v => ({ value: v.id, displayName: v.header }))];
+        slice.items = items;
+        const saved = dataView?.metadata?.objects?.table?.sortColumn;
+        slice.value = items.find(i => i.value === saved) ?? none;
+    }
+
+    /** The default sort from the format pane, as a column index among the visible columns. */
+    private defaultSort(): { col: number; dir: 1 | -1 } | null {
+        const t = this.settings.tableCard;
+        const id = t.sortColumn.value?.value;
+        if (id === undefined || id === SORT_NONE) return null;
+        const v = this.valueColumns.find(c => c.id === id);
+        return v ? { col: v.col, dir: t.sortDirection.value?.value === "asc" ? 1 : -1 } : null;
+    }
+
+    /**
+     * Reports saved with v1.2 or older keep a refresh filter with a control
+     * character, and publishing them fails ("Illegal xml character"). Replace
+     * it with a clean filter, so saving the report again fixes the file.
+     */
+    private replaceOldFilter(options: VisualUpdateOptions, dataView: DataView | undefined): void {
+        if (this.filterChecked || this.keyColumns.length === 0) return;
+        this.filterChecked = true;
+        const saved = JSON.stringify(options.jsonFilters ?? []) + JSON.stringify(dataView?.metadata?.objects?.general ?? {});
+        if (hasIllegalXml(saved)) this.refreshData(false);
     }
 
     /** Column positions by role, in the order of the fields in the wells. */
@@ -691,7 +735,8 @@ export class Visual implements IVisual {
                 showCategory: t.showCategory.value,
                 statusMonth: this.statusMonth,
                 fontSize: Math.min(Math.max(t.fontSize.value, 8), 24),
-                conflicts: this.conflicts
+                conflicts: this.conflicts,
+                defaultSort: this.defaultSort()
             });
         }
         this.updateButtons();
@@ -716,6 +761,7 @@ export class Visual implements IVisual {
             this.table.setSearch("");
         }
         this.changedLabel.style.display = tb.showOnlyChanged.value ? "" : "none";
+        this.badgeEl.style.display = tb.showStatusDate.value ? "" : "none";
         if (!tb.showOnlyChanged.value && this.changedEl.checked) {
             this.changedEl.checked = false;
             this.table.setOnlyChanged(false);

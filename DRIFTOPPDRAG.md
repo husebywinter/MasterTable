@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.2.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
+Samme Function App og samme visual (Vurderingstabell **v1.3.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.2.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.3.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -88,7 +88,9 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   **Format › Tabell › Vis kategori:** Av.
 
-  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt og Bare endrede. Alt er på som standard. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
+  **Format › Tabell › Sorter etter:** velg verdikolonnen (f.eks. `WIP`) og **Sorteringsrekkefølge** *Høyest til lavest* (standard) eller *Lavest til høyest*. Tabellen åpner sortert slik; brukeren kan klikke på en overskrift for å sortere annerledes (tall: høyest først ved første klikk). Tomme verdier havner alltid nederst.
+
+  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Alt er på som standard. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
@@ -117,11 +119,20 @@ SELECT * FROM dbo.vw_DriftOppdragCommentHistory
 WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 ```
 
+## Publisering til Service: «XML Parsing failed … Illegal xml character»
+
+Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
+
+Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
+1. Importer `…1.3.0.0.pbiviz` i Power BI Desktop.
+2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
+3. **Lagre** rapporten og publiser på nytt.
+
 ## Oppdatering av data etter lagring
 
 Visualen lagrer rett i databasen, men det den *viser*, kommer fra datamodellen i Power BI. Power BI husker svarene på spørringer den allerede har gjort, så samme spørring gir det gamle svaret. Det vanlige kallet for «hent data på nytt» fra en visual (`refreshHostData`) er sperret av Microsoft for visualer som ikke er godkjent av dem.
 
-Derfor bruker visualen et triks: den legger et filter på seg selv som alltid er sant, men litt forskjellig hver gang (for eksempel «Kundenummer inneholder ikke `r7`»). Da blir spørringen ny, og Power BI må spørre databasen. Bare denne visualen påvirkes; alle rader vises som før.
+Derfor bruker visualen et triks: den legger et filter på seg selv som alltid er sant, men litt forskjellig hver gang (for eksempel «Kundenummer inneholder ikke `~§r7`»). Da blir spørringen ny, og Power BI må spørre databasen. Bare denne visualen påvirkes; alle rader vises som før.
 
 - Trikset kjøres **automatisk etter lagring**, og når du klikker **oppdater-knappen** (pila) i verktøylinjen.
 - Etter knappen står det «Oppdatert hh:mm». Kom det ikke data innen 10 sekunder, står det «Fikk ikke hentet nye data automatisk. Trykk Oppdater (Refresh) i Power BI».

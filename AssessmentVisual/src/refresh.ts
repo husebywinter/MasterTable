@@ -5,7 +5,7 @@
  * restricted API that does nothing in visuals not allow-listed by Microsoft,
  * and a repeated query is answered from Power BI's cache. A filter on the
  * visual itself that is always true but different every time (e.g. "key
- * column does not contain '\u0001r7'") makes the query new, so it goes to the
+ * column does not contain '~§r7'") makes the query new, so it goes to the
  * source (DirectQuery). Only this visual is affected.
  *
  * No Power BI dependencies, so it can be tested in plain Node.
@@ -30,6 +30,21 @@ export function parseQueryName(queryName: string | undefined): { table: string; 
     return m ? { table: m[1], column: m[2] } : null;
 }
 
+/**
+ * Printable marker. Versions before 1.3 used a control character, which is
+ * saved in the report and breaks publishing to the Service
+ * ("XML Parsing failed ... Illegal xml character").
+ */
+export const MARKER = "~§r";
+
+/**
+ * Control characters that XML 1.0 does not allow (tab, LF and CR are fine),
+ * raw or as a JSON escape ("\u0001") as JSON.stringify writes them.
+ */
+export function hasIllegalXml(text: string): boolean {
+    return /[\u0000-\u0008\u000b\u000c\u000e-\u001f]|\\u00(0[0-8bcef]|1[0-9a-f])/i.test(text);
+}
+
 /** Advanced filter (powerbi-models FilterType.Advanced = 0) that keeps every row. */
 export function buildRefreshFilter(keys: KeyColumn[], counter: number): RefreshFilter | null {
     const usable = keys
@@ -40,7 +55,7 @@ export function buildRefreshFilter(keys: KeyColumn[], counter: number): RefreshF
     const pick = text ?? usable.find(x => x.c.type?.numeric || x.c.type?.integer);
     if (!pick) return null;
     const condition = text
-        ? { operator: "DoesNotContain", value: `\u0001r${counter}` }
+        ? { operator: "DoesNotContain", value: `${MARKER}${counter}` }
         // Keys like YYYYMM or customer numbers are never below -1e12; blank counts as 0
         : { operator: "GreaterThan", value: -1e12 - counter };
     return {
