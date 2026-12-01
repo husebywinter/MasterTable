@@ -218,6 +218,14 @@ export class Visual implements IVisual {
             e.preventDefault();
             this.selectionManager.showContextMenu({}, { x: e.clientX, y: e.clientY });
         });
+
+        // Until the first update (settings and data), show the default toolbar, not every control
+        this.settings = new VisualFormattingSettingsModel();
+        this.applyToolbar();
+        this.filterEl.style.display = "none";
+        this.table.element.style.display = "none";
+        this.updateButtons();
+        this.showMessage("Loading…");
     }
 
     public update(options: VisualUpdateOptions): void {
