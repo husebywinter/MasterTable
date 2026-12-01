@@ -88,13 +88,13 @@ RETURN
 
 // ── 3c. Historikk  ->  feltet «Historikk» (valgfritt) ─────────────────────
 // Kundens kommentarer per måned slik de står i tabellen nå (én per måned,
-// til og med statusmåneden). Visualen viser dem som tidslinje når man
-// klikker på en rad (Format › Historikk, på som standard).
+// alle måneder: datofilteret og MonthAndYearName begrenser ikke historikken).
+// Visualen viser dem som tidslinje når man klikker på en rad
+// (Format › History, på som standard).
 // Format: måned ␟ tidspunkt ␟ bruker ␟ beløp ␟ kategori ␟ rapportdato ␟ kommentar,
 // månedene skilt med ␞. Ikke endre skilletegnene.
 
 Historikk =
-VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
 VAR felt = UNICHAR ( 9247 )    // ␟
 VAR rad = UNICHAR ( 9246 )     // ␞
 RETURN
@@ -114,7 +114,7 @@ RETURN
                 rad,
                 vw_DriftOppdragComment[MonthKey], ASC
             ),
-            vw_DriftOppdragComment[MonthKey] <= m,
+            REMOVEFILTERS ( vw_DriftOppdragComment[MonthKey] ),
             TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
@@ -122,14 +122,13 @@ RETURN
 
 // ── 3d. Revisjoner  ->  feltet «Revisions» (valgfritt) ────────────────────
 // Alle versjoner av kundens kommentarer, også de som er overskrevet eller
-// tømt. Klikk på en måned i historikken for å se dem.
+// tømt, for alle måneder. Klikk på en måned i historikken for å se dem.
 // Krever vw_DriftOppdragCommentHistory (DirectQuery, uten relasjon) og at
 // viewet er oppdatert med DriftOppdrag_Revisjoner_SQL.txt (kolonnen IsRemoval).
 // Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ rapportdato ␟ kategori ␟ kommentar,
 // versjonene skilt med ␞. Ikke endre skilletegnene.
 
 Revisjoner =
-VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
 VAR r = SELECTEDVALUE ( vw_DriftOppdragComment[Report] )
 VAR felt = UNICHAR ( 9247 )    // ␟
 VAR rad = UNICHAR ( 9246 )     // ␞
@@ -154,7 +153,7 @@ RETURN
                 vw_DriftOppdragCommentHistory[ValidFrom], ASC
             ),
             vw_DriftOppdragCommentHistory[Report] = r,
-            vw_DriftOppdragCommentHistory[MonthKey] <= m,
+            REMOVEFILTERS ( vw_DriftOppdragCommentHistory[MonthKey] ),
             TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragCommentHistory[CustomerNo] )
         )
     )
