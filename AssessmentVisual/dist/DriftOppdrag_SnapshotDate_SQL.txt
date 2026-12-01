@@ -33,20 +33,59 @@ WHERE name = 'SnapshotDate'
 
 
 -- ── KJØRING 3: sjekk ─────────────────────────────────────────
--- Forventet: 8 objekter med SnapshotDate
---   DriftOppdragComment, DriftOppdragCommentHistory,
---   vw_DriftOppdragComment, vw_DriftOppdragCommentHistory,
---   vw_DriftOppdrag_WIP, vw_DriftOppdrag_Kundefordringer,
---   vw_DriftOppdrag_OppNedskrivning, vw_DriftOppdrag_Risiko
--- og prosedyre = ny.
+-- Kjør alene. Alle 8 skal stå som «ok».
+-- Står ett eller flere view som MANGLER: kjør KJØRING 4.
 
-SELECT OBJECT_NAME(object_id) AS objekt
-FROM sys.columns
-WHERE name = 'SnapshotDate'
-ORDER BY 1;
+SELECT o.navn,
+       CASE WHEN COL_LENGTH(o.navn, 'SnapshotDate') IS NULL THEN 'MANGLER' ELSE 'ok' END AS SnapshotDate
+FROM (VALUES
+    ('dbo.DriftOppdragComment'),
+    ('dbo.DriftOppdragCommentHistory'),
+    ('dbo.vw_DriftOppdragComment'),
+    ('dbo.vw_DriftOppdragCommentHistory'),
+    ('dbo.vw_DriftOppdrag_WIP'),
+    ('dbo.vw_DriftOppdrag_Kundefordringer'),
+    ('dbo.vw_DriftOppdrag_OppNedskrivning'),
+    ('dbo.vw_DriftOppdrag_Risiko')
+) o(navn);
 
+-- Prosedyren (kjør alene): skal gi «ny»
 SELECT CASE WHEN OBJECT_DEFINITION(OBJECT_ID('dbo.usp_SaveDriftOppdragComments'))
             LIKE '%SnapshotDate%' THEN 'ny' ELSE 'gammel' END AS prosedyre;
+
+
+-- ── KJØRING 4 (bare hvis view MANGLER i kjøring 3) ───────────
+-- Lager de seks driftoppdrag-viewene på nytt (med SnapshotDate og norsk tid).
+-- Lim inn hele blokken, trykk Run, og kjør så KJØRING 3 igjen.
+
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdragComment AS
+SELECT c.Report, c.MonthKey, c.CustomerNo,
+       CONCAT(c.MonthKey, N''|'', c.CustomerNo) AS RowKey,
+       c.Category, k.SortOrder AS CategorySort, c.Comment,
+       c.Amount AS AmountAtComment, c.SnapshotDate,
+       c.ModifiedBy, CAST(c.ValidFrom AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) AS ModifiedAt
+FROM dbo.DriftOppdragComment c
+LEFT JOIN dbo.DriftOppdragCategory k ON k.Code = c.Category;');
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_WIP AS
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
+FROM dbo.vw_DriftOppdragComment WHERE Report = N''WIP'';');
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_Kundefordringer AS
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
+FROM dbo.vw_DriftOppdragComment WHERE Report = N''Kundefordringer'';');
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_OppNedskrivning AS
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
+FROM dbo.vw_DriftOppdragComment WHERE Report = N''OppNedskrivning'';');
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_Risiko AS
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
+FROM dbo.vw_DriftOppdragComment WHERE Report = N''Risiko'';');
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
+SELECT c.Report, c.MonthKey, c.CustomerNo,
+       CONCAT(c.MonthKey, N''|'', c.CustomerNo) AS RowKey,
+       c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate,
+       c.ModifiedBy, c.BatchId,
+       CAST(c.ValidFrom AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) AS ValidFrom,
+       CASE WHEN c.ValidTo >= ''9999-12-31'' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) END AS ValidTo
+FROM dbo.DriftOppdragComment FOR SYSTEM_TIME ALL c;');
 
 
 -- ── Etterpå ──────────────────────────────────────────────────
