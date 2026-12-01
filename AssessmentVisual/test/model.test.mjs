@@ -61,14 +61,17 @@ assert.deepEqual(filtered.buildPayload("b", "c", null).rows.find(r => r.keys[0] 
 m.discard();
 assert.equal(m.changeCount, 0);
 
-// ISO date/time from a measure: wall-clock parts kept, Norwegian display
+// ISO date/time from a measure is UTC: converted to local time; no zone = parts as they are
 {
-    const d = parseIsoDateTime("2026-12-01T06:45:46.000Z");
-    assert.equal(d.getHours(), 6);
-    assert.equal(d.getDate(), 1);
-    assert.equal(new ValueFormat("nb-NO").format(d), "01.12.2026 06:45");
+    const d = parseIsoDateTime("2026-12-01T09:01:00.000Z");
+    assert.equal(d.getTime(), Date.UTC(2026, 11, 1, 9, 1));
+    assert.equal(parseIsoDateTime("2026-12-01T10:01:00+01:00").getTime(), Date.UTC(2026, 11, 1, 9, 1));
+    assert.equal(parseIsoDateTime("2026-12-01T09:01:00:000Z").getTime(), Date.UTC(2026, 11, 1, 9, 1), "colon before ms");
+    const local = parseIsoDateTime("2026-12-01T06:45:46");
+    assert.equal(local.getHours(), 6);
+    assert.equal(new ValueFormat("nb-NO").format(local), "01.12.2026 06:45");
     assert.equal(new ValueFormat("nb-NO").format(parseIsoDateTime("2026-11-30T00:00:00")), "30.11.2026");
-    assert.equal(hasTime(parseIsoDateTime("2026-11-30T00:00:00Z")), false);
+    assert.equal(hasTime(parseIsoDateTime("2026-11-30T00:00:00")), false);
     assert.equal(parseIsoDateTime("Faktureres 2026-12-01"), null);
     assert.equal(parseIsoDateTime(202611), null);
     assert.equal(clockText(new Date(2026, 11, 1, 9, 41, 28)), "09:41");

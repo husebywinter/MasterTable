@@ -20,17 +20,26 @@ export function keyText(v: Primitive): string {
 }
 
 /**
- * Power BI sends date/time measures as ISO text ("2026-12-01T06:45:46.000Z").
- * The trailing Z is not a real time zone: the value is the wall-clock time
- * from the source (the views already give Oslo time), so the parts are used
- * as they are, without converting. Returns null for anything else.
+ * Power BI sends date/time measures as ISO text in UTC: 10:01 Oslo time
+ * arrives as "2026-12-01T09:01:00.000Z", and the date 01.12.2026 as
+ * "2026-11-30T23:00:00.000Z". With Z or an offset the value is converted
+ * back to local time; without one the parts are used as they are.
+ * Returns null for anything else.
  */
 export function parseIsoDateTime(v: unknown): Date | null {
     if (typeof v !== "string") return null;
-    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:[.:]\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(v.trim());
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:[.:](\d+))?(Z|[+-]\d{2}:?\d{2})?$/.exec(v.trim());
     if (!m) return null;
-    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
-    return isNaN(d.getTime()) ? null : d;
+    const [y, mo, d, h, mi, s] = [+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)];
+    const ms = m[7] ? Math.round(Number(`0.${m[7]}`) * 1000) : 0;
+    let date: Date;
+    if (m[8]) {
+        const off = m[8] === "Z" ? 0 : (m[8][0] === "-" ? -1 : 1) * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(-2)));
+        date = new Date(Date.UTC(y, mo, d, h, mi, s, ms) - off * 60000);
+    } else {
+        date = new Date(y, mo, d, h, mi, s, ms);
+    }
+    return isNaN(date.getTime()) ? null : date;
 }
 
 /** True when the date has a time of day (not midnight). */

@@ -19,8 +19,8 @@
 
 // ── 1. Statusdato  ->  feltet «Statusdato» i visualen ─────────────────────
 // ALLSELECTED () fjerner kunden på raden, men beholder slicere, sidefilter og
-// datofilter. Uten den blir [MaxDate] siste dato per kunde, og visualen kan
-// vise feil måned (f.eks. 30.11 når siste dato er 01.12).
+// datofilter. Uten den kan [MaxDate] bli siste dato per kunde, og da kan
+// kunder få forskjellig måned.
 
 Statusdato =
 CALCULATE ( [MaxDate], ALLSELECTED () )

@@ -7,6 +7,8 @@
  * month the report shows. No Power BI dependencies.
  */
 
+import { parseIsoDateTime } from "./format";
+
 const MONTHS = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"];
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Des"];
 
@@ -14,6 +16,9 @@ const SHORT = ["Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "O
 export function toDate(v: unknown): Date | null {
     if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
     if (typeof v === "string" && v.trim()) {
+        // "2026-11-30T23:00:00.000Z" is 01.12.2026 in Oslo: convert before taking the date
+        const dt = parseIsoDateTime(v);
+        if (dt) return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
         const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v.trim());
         if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
         const d = new Date(v);

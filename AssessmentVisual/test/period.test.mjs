@@ -21,4 +21,10 @@ assert.equal(previousLabel({ text: "x", month: 202512 }, 202601), "Des 2025: x")
 assert.equal(previousLabel({ text: "x", month: null }, 202611), "Sist: x");
 assert.equal(isoDate(new Date(2026, 10, 30)), "2026-11-30");
 assert.equal(isoDate(new Date(2026, 0, 5)), "2026-01-05");
+// status date as UTC text: local midnight 01.12 in Oslo arrives as 30.11 23:00Z
+{
+    const iso = new Date(2026, 11, 1).toISOString();
+    assert.equal(monthKey(toDate(iso)), 202612);
+    assert.equal(toDate(iso).getDate(), 1);
+}
 console.log("Period tests passed");
