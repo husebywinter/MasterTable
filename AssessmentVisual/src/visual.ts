@@ -882,7 +882,7 @@ export class Visual implements IVisual {
             tag.textContent = "Siste";
             by.appendChild(tag);
         }
-        li.append(dot, month);
+        li.append(dot, month, meta, by);
 
         const chips = document.createElement("div");
         chips.className = "at-history-chips";
@@ -908,8 +908,7 @@ export class Visual implements IVisual {
         const text = document.createElement("div");
         text.className = "at-history-text";
         text.textContent = e.comment ?? "";
-        // Comment before when and who
-        li.append(text, meta, by);
+        li.appendChild(text);
         return li;
     }
 
