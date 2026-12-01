@@ -274,15 +274,26 @@ SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtCo
 FROM dbo.vw_DriftOppdragComment WHERE Report = N'Risiko';
 GO
 
--- Every version, including cleared rows (ValidTo < 9999-12-31 on the last version)
+-- Every version, including cleared rows. Reads the current and history tables
+-- directly: FOR SYSTEM_TIME leaves out the zero-length version the save
+-- procedure writes just before it deletes a row, and that version tells who
+-- cleared it. IsRemoval = 1 on that version: the comment was cleared at
+-- ValidFrom by ModifiedBy. The last version of a cleared row has ValidTo < 9999-12-31.
 CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
 SELECT c.Report, c.MonthKey, c.CustomerNo,
        CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
        c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate,
        c.ModifiedBy, c.BatchId,
        CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
-       CASE WHEN c.ValidTo >= '9999-12-31' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo
-FROM dbo.DriftOppdragComment FOR SYSTEM_TIME ALL c;
+       CASE WHEN c.ValidTo >= '9999-12-31' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo,
+       CAST(CASE WHEN c.ValidFrom = c.ValidTo THEN 1 ELSE 0 END AS BIT) AS IsRemoval
+FROM (
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragComment
+    UNION ALL
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragCommentHistory
+) c;
 GO
 
 -- ── Examples ──────────────────────────────────────────────────────────────

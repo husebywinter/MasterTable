@@ -1,0 +1,35 @@
+-- ============================================================
+-- Driftsrapport Oppdrag – revisjoner (Vurderingstabell v1.6)
+--
+-- Oppdaterer vw_DriftOppdragCommentHistory så den også viser hvem som
+-- tømte en kommentar (kolonnen IsRemoval). Ingen data endres.
+-- Azure-portalen › SQL-databasen › Query editor. Trygt å kjøre flere ganger.
+-- ============================================================
+
+-- Every version, including cleared rows. Reads the current and history tables
+-- directly: FOR SYSTEM_TIME leaves out the zero-length version the save
+-- procedure writes just before it deletes a row, and that version tells who
+-- cleared it. IsRemoval = 1 on that version: the comment was cleared at
+-- ValidFrom by ModifiedBy. The last version of a cleared row has ValidTo < 9999-12-31.
+EXEC(N'CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
+SELECT c.Report, c.MonthKey, c.CustomerNo,
+       CONCAT(c.MonthKey, N''|'', c.CustomerNo) AS RowKey,
+       c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate,
+       c.ModifiedBy, c.BatchId,
+       CAST(c.ValidFrom AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) AS ValidFrom,
+       CASE WHEN c.ValidTo >= ''9999-12-31'' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) END AS ValidTo,
+       CAST(CASE WHEN c.ValidFrom = c.ValidTo THEN 1 ELSE 0 END AS BIT) AS IsRemoval
+FROM (
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragComment
+    UNION ALL
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragCommentHistory
+) c;');
+
+
+-- Sjekk: siste versjoner, nyeste først. IsRemoval = 1 betyr at kommentaren
+-- ble tømt av ModifiedBy på tidspunktet ValidFrom.
+SELECT TOP 20 Report, MonthKey, CustomerNo, Comment, AmountAtComment, ModifiedBy, ValidFrom, ValidTo, IsRemoval
+FROM dbo.vw_DriftOppdragCommentHistory
+ORDER BY ValidFrom DESC;

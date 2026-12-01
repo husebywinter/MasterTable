@@ -64,6 +64,28 @@ if (DRIFT) {
     <option value="2026-09-30">30.09.2026</option><option value="">(ingen dato)</option></select></label>`);
   setTimeout(() => document.getElementById("statusdate").addEventListener("change", () => update()), 0);
 }
+// Version log like DriftOppdragComment + history: [key, from, to, by, amount, removal, comment]
+const OPEN = "9999-12-31T23:59:59";
+const versions = DRIFT ? [
+  ["202611|100100", "2026-11-21T09:40:00", "2026-11-28T14:02:00", "torgeir@firma.no", 4200000, 0, "Kunden ønsker lavere pris"],
+  ["202611|100100", "2026-11-28T14:02:00", "2026-12-01T10:15:00", "torgeir@firma.no", 4300000, 0, "Sendt revidert tilbud med 5 % rabatt"],
+  ["202611|100100", "2026-12-01T10:15:00", OPEN, "kari@firma.no", 4380000, 0, "Faktureres i desember etter godkjent sluttrapport"],
+  ["202610|100100", "2026-11-02T09:00:00", "2026-11-03T08:40:00", "ola@firma.no", 4100000, 0, "Venter på sluttrapport"],
+  ["202610|100100", "2026-11-03T08:40:00", OPEN, "kari@firma.no", 4120000, 0, "Sluttrapport under godkjenning"],
+  ["202609|100100", "2026-10-02T13:20:00", OPEN, "torgeir@firma.no", 4615000, 0, "Kunden ønsker lavere pris på volum"],
+  ["202608|100100", "2026-09-01T09:05:00", OPEN, "ola@firma.no", 3900000, 0, "Første møte gjennomført, positivt"],
+  ["202608|100100", "2026-08-20T10:00:00", "2026-08-25T10:00:00", "per@firma.no", 3800000, 0, "Feil kunde"],
+  ["202608|100100", "2026-08-25T10:00:00", "2026-08-25T10:00:00", "kari@firma.no", 3800000, 1, "Feil kunde"]
+] : [];
+const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+function logVersion(k, s) {
+  const t = localNow();
+  const cur = versions.find(v => v[0] === k && v[2] === OPEN);
+  if (cur) cur[2] = t;
+  if (s) versions.push([k, t, OPEN, s.modifiedBy, s.amount ?? "", 0, s.comment ?? ""]);
+  else if (cur) versions.push([k, t, t, "ola@firma.no", cur[4], 1, cur[6]]);
+}
+let cachedVersions = versions.map(v => [...v]);
 // Power BI's query cache (drift mode): the visual sees this snapshot until a new filter makes the query new
 let cached = new Map(db);
 const customers = [
@@ -82,6 +104,7 @@ function driftDataView() {
     { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
     { displayName: "Forrige kommentar", roles: { previousComment: true }, type: { text: true } },
     { displayName: "Historikk", roles: { history: true }, type: { text: true } },
+    { displayName: "Revisjoner", roles: { revisions: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } },
     // [Endret]: Power BI sends date/time measures as ISO text with a Z
     { displayName: "Endret", roles: { values: true }, rolesIndex: { values: [1] }, type: { dateTime: true } }
@@ -96,8 +119,11 @@ function driftDataView() {
   const hist = no => Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
     .sort((a, b) => a[0][0] - b[0][0])
     .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.sd ?? "", s.comment ?? ""].join("␟")).join("␞") || null;
+  // DAX-like [Revisjoner]: "month␟from␟to␟user␟amount␟isRemoval␟category␟comment" joined by ␞
+  const revs = no => cachedVersions.filter(v => Number(v[0].split("|")[1]) === no && Number(v[0].split("|")[0]) <= m)
+    .map(v => [v[0].split("|")[0], v[1], v[2], v[3], v[4], v[5] ? "True" : "False", "", v[6]].join("\u241f")).join("\u241e") || null;
   const rows = customers
-    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null])
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), revs(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null])
     .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
@@ -170,8 +196,8 @@ window.fetch = async (url, init = {}) => {
   let ins = 0, upd = 0, del = 0;
   for (const r of body.rows) {
     const k = r.keys.join("|");
-    if (r.category === null && r.comment === null) { if (db.delete(k)) del++; }
-    else { db.has(k) ? upd++ : ins++; db.set(k, { category: r.category, comment: r.comment, amount: r.amount ?? null, modifiedBy: body.user, sd: r.snapshotDate ?? null, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19) }); }
+    if (r.category === null && r.comment === null) { if (db.has(k)) logVersion(k, null); if (db.delete(k)) del++; }
+    else { db.has(k) ? upd++ : ins++; logVersion(k, { modifiedBy: body.user, amount: r.amount, comment: r.comment }); db.set(k, { category: r.category, comment: r.comment, amount: r.amount ?? null, modifiedBy: body.user, sd: r.snapshotDate ?? null, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19) }); }
   }
   return new Response(JSON.stringify({ status: "saved", inserted: ins, updated: upd, deleted: del, savedAt: new Date().toISOString() }));
 };
@@ -191,6 +217,7 @@ const host = {
     if (document.getElementById("nofilter").checked) return;
     if (document.getElementById("stalefirst").checked) update();   // old cache once, then fresh
     cached = new Map(db);
+    cachedVersions = versions.map(v => [...v]);
     setTimeout(update, 300);
   },
   downloadService: {

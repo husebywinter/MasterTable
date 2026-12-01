@@ -33,6 +33,8 @@ export interface HistoryEntry {
     delta: number | null;
     /** The newest month. */
     latest: boolean;
+    /** The month's comment has been cleared (only known from the Revisions field). */
+    removed?: boolean;
 }
 
 const text = (s: string | undefined) => (s ?? "").trim() || null;
@@ -78,7 +80,8 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
             // The comment is last, so a separator inside it cannot shift the other fields
             comment: text(f.slice(hasDate ? 6 : 5).join(FIELD_SEP)),
             delta: null,
-            latest: false
+            latest: false,
+            removed: false
         };
         if (entry.category === null && entry.comment === null) continue;
         byMonth.set(month, entry);
@@ -88,6 +91,87 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
         const prev = all[i - 1].amount, cur = all[i].amount;
         if (prev !== null && cur !== null) all[i].delta = cur - prev;
     }
+    if (all.length) all[all.length - 1].latest = true;
+    const n = Math.min(Math.max(Math.round(max) || 12, 1), 36);
+    return all.slice(-n);
+}
+
+/**
+ * The Revisions field: every version of the customer's comments, from the
+ * [Revisjoner] measure over vw_DriftOppdragCommentHistory:
+ *
+ *   month ␟ validFrom ␟ validTo ␟ modifiedBy ␟ amount ␟ isRemoval ␟ category ␟ comment ␞ …
+ */
+export interface Revision {
+    at: Date | null;
+    by: string | null;
+    amount: number | null;
+    category: string | null;
+    comment: string | null;
+    /** The comment was cleared at `at` (by `by` when known). */
+    removed: boolean;
+}
+
+/** Valid-to of the current version is 9999-12-31. */
+const isOpen = (d: Date | null) => !d || d.getFullYear() >= 9999;
+
+/** Revisions per month, newest first. */
+export function parseRevisions(v: unknown): Map<number, Revision[]> {
+    const out = new Map<number, Revision[]>();
+    if (typeof v !== "string" || !v.trim()) return out;
+    type Version = { from: Date | null; to: Date | null; by: string | null; amount: number | null; removal: boolean; category: string | null; comment: string | null };
+    const byMonth = new Map<number, Version[]>();
+    for (const part of v.split(ROW_SEP)) {
+        const f = part.split(FIELD_SEP);
+        const month = Number((f[0] ?? "").trim());
+        if (!/^\d{6}$/.test(String(month)) || month % 100 < 1 || month % 100 > 12) continue;
+        const list = byMonth.get(month) ?? [];
+        list.push({
+            from: parseIsoDateTime((f[1] ?? "").trim()),
+            to: parseIsoDateTime((f[2] ?? "").trim()),
+            by: text(f[3]),
+            amount: amount(f[4]),
+            removal: /^(1|true)$/i.test((f[5] ?? "").trim()),
+            category: text(f[6]),
+            comment: text(f.slice(7).join(FIELD_SEP))
+        });
+        byMonth.set(month, list);
+    }
+    const time = (d: Date | null) => d?.getTime() ?? 0;
+    byMonth.forEach((list, month) => {
+        list.sort((a, b) => time(a.from) - time(b.from) || time(a.to) - time(b.to));
+        const revs: Revision[] = [];
+        list.forEach((r, i) => {
+            if (r.removal) {
+                revs.push({ at: r.from, by: r.by, amount: r.amount, category: null, comment: null, removed: true });
+                return;
+            }
+            revs.push({ at: r.from, by: r.by, amount: r.amount, category: r.category, comment: r.comment, removed: false });
+            // Ended without a next version (rows cleared before the delete-stamp existed): removed, by unknown
+            const next = list[i + 1];
+            if (!isOpen(r.to) && !(next && time(next.from) === time(r.to))) {
+                revs.push({ at: r.to, by: null, amount: null, category: null, comment: null, removed: true });
+            }
+        });
+        out.set(month, revs.reverse());
+    });
+    return out;
+}
+
+/**
+ * Adds months whose comment was cleared (they are gone from the Historikk
+ * field, but their versions are in Revisions), so their revisions can still
+ * be opened. Keeps the newest `max` months; "latest" moves to the newest.
+ */
+export function withRemoved(entries: HistoryEntry[], revisions: Map<number, Revision[]>, max = 12): HistoryEntry[] {
+    const months = new Set(entries.map(e => e.month));
+    const all = entries.map(e => ({ ...e, latest: false }));
+    revisions.forEach((revs, month) => {
+        const last = revs[0];
+        if (months.has(month) || !last?.removed) return;
+        all.push({ month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: null, comment: null, delta: null, latest: false, removed: true });
+    });
+    all.sort((a, b) => a.month - b.month);
     if (all.length) all[all.length - 1].latest = true;
     const n = Math.min(Math.max(Math.round(max) || 12, 1), 36);
     return all.slice(-n);

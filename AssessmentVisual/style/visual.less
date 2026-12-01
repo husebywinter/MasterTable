@@ -304,3 +304,32 @@ table.at-table {
     &.cat { background: #eef4fb; color: @sel; }
 }
 .at-history-text { margin-top: 6px; line-height: 1.35; word-break: break-word; white-space: pre-wrap; }
+
+// ── Revisions of one month (click the month in the history) ──────────────
+.at-history-link {
+    font: inherit; font-weight: 600; color: @sel; background: none; border: none; padding: 0; cursor: pointer;
+    text-decoration: underline dotted; text-underline-offset: 3px;
+    &:hover, &.open { text-decoration: underline; }
+}
+.at-history-revs { margin-left: 6px; font-weight: 400; font-size: 11px; color: @muted; }
+.at-rev {
+    margin-top: 10px; padding-top: 8px; border-top: 1px solid @border;
+}
+.at-rev-head {
+    display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px;
+    .at-diag-close { margin-left: 4px; }
+}
+.at-rev-list {
+    margin: 0; padding: 0; list-style: none;
+    li {
+        display: grid; grid-template-columns: 110px minmax(80px, 160px) minmax(90px, 130px) 1fr; gap: 10px;
+        padding: 3px 0; border-bottom: 1px solid #f3f2f1; align-items: baseline;
+    }
+    li:last-child { border-bottom: none; }
+    li.removed .at-rev-text { color: @error; font-style: italic; }
+}
+.at-rev-when, .at-rev-who { color: @muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.at-rev-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.at-rev-text { word-break: break-word; }
+.at-history-track li.removed .at-history-meta { color: @error; }
+.at-history-track li.removed .at-history-dot { background: #fff; border: 1px solid #a19f9d; box-sizing: border-box; }

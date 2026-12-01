@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, parseHistory, shortMonth } from "./history";
+import { HistoryEntry, Revision, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -54,6 +54,7 @@ interface ColumnIndex {
     statusDate: number;
     previous: number;
     history: number;
+    revisions: number;
     /** Key and info columns among the visible ones (the row label in the history panel). */
     labelCount: number;
 }
@@ -118,8 +119,10 @@ export class Visual implements IVisual {
     private readonly format: ValueFormat;
     /** History timeline: raw Historikk value and row label per row id, and the row shown. */
     private readonly historyEl: HTMLElement;
-    private historyRows = new Map<string, { label: string; value: unknown }>();
+    private historyRows = new Map<string, { label: string; value: unknown; revisions: unknown }>();
     private historyId: string | null = null;
+    /** Month (YYYYMM) whose revisions are shown under the timeline. */
+    private revMonth: number | null = null;
     private hasHistoryField = false;
     private snapshotHeader = "";
 
@@ -288,7 +291,8 @@ export class Visual implements IVisual {
         }));
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
             label: r.cells.slice(0, idx.labelCount).join(" · "),
-            value: idx.history >= 0 ? rows[i][idx.history] : null
+            value: idx.history >= 0 ? rows[i][idx.history] : null,
+            revisions: idx.revisions >= 0 ? rows[i][idx.revisions] : null
         }]));
         const overlaid = applySaved(source, this.saved);
         this.noteStale(overlaid);
@@ -376,6 +380,7 @@ export class Visual implements IVisual {
             statusDate,
             previous: byRole("previousComment")[0] ?? -1,
             history: byRole("history")[0] ?? -1,
+            revisions: byRole("revisions")[0] ?? -1,
             labelCount: keys.length + details.length
         };
     }
@@ -812,6 +817,7 @@ export class Visual implements IVisual {
     private toggleHistory(id: string | null): void {
         if (!this.historyEnabled()) return;
         this.historyId = id === null || this.historyId === id ? null : id;
+        this.revMonth = null;
         this.table.setSelected(this.historyId);
         this.renderHistory();
     }
@@ -839,8 +845,14 @@ export class Visual implements IVisual {
             return;
         }
         const h = this.settings.historyCard;
-        const entries = parseHistory(row.value, h.maxEntries.value);
+        const revisions = parseRevisions(row.revisions);
+        const entries = withRemoved(parseHistory(row.value, h.maxEntries.value), revisions, h.maxEntries.value);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
+        if (this.revMonth !== null && !revisions.has(this.revMonth)) this.revMonth = null;
+        // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)
+        const oldTrack = el.querySelector<HTMLElement>(".at-history-track");
+        const keepScroll = oldTrack && el.dataset.id === this.historyId ? oldTrack.scrollLeft : null;
+        el.dataset.id = this.historyId;
 
         el.replaceChildren();
         el.style.display = "";
@@ -873,21 +885,97 @@ export class Visual implements IVisual {
         }
         const track = document.createElement("ol");
         track.className = "at-history-track";
-        for (const e of entries) track.appendChild(this.historyItem(e, label));
+        for (const e of entries) track.appendChild(this.historyItem(e, label, revisions.get(e.month)?.length ?? 0));
         el.appendChild(track);
         // Newest is on the right: show it first when the line is wider than the visual
-        track.scrollLeft = track.scrollWidth;
+        track.scrollLeft = keepScroll ?? track.scrollWidth;
+        if (this.revMonth !== null) el.appendChild(this.revisionList(this.revMonth, revisions.get(this.revMonth) ?? [], label));
     }
 
-    private historyItem(e: HistoryEntry, label: string): HTMLLIElement {
+    /** Click on a month: show (or hide) its revisions under the timeline. */
+    private toggleRevisions(month: number): void {
+        this.revMonth = this.revMonth === month ? null : month;
+        this.renderHistory();
+    }
+
+    /** Every version of one month's comment, newest first. */
+    private revisionList(month: number, revs: Revision[], label: string): HTMLElement {
+        const box = document.createElement("div");
+        box.className = "at-rev";
+        const head = document.createElement("div");
+        head.className = "at-rev-head";
+        const title = document.createElement("strong");
+        title.textContent = `Revisions · ${shortMonth(month)}`;
+        const order = document.createElement("span");
+        order.className = "at-history-order";
+        order.textContent = "Newest first";
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "at-diag-close";
+        close.textContent = "✕";
+        close.title = "Close revisions";
+        close.setAttribute("aria-label", "Close revisions");
+        close.addEventListener("click", () => this.toggleRevisions(month));
+        head.append(title, order, close);
+        box.appendChild(head);
+
+        const list = document.createElement("ol");
+        list.className = "at-rev-list";
+        let current = true;
+        for (const r of revs) {
+            const li = document.createElement("li");
+            if (r.removed) li.className = "removed";
+            const when = document.createElement("span");
+            when.className = "at-rev-when";
+            when.textContent = r.at ? dateTimeText(r.at) : "";
+            const who = document.createElement("span");
+            who.className = "at-rev-who";
+            who.textContent = r.by ?? (r.removed ? "(unknown)" : "");
+            who.title = r.by ?? "";
+            const amount = document.createElement("span");
+            amount.className = "at-rev-amount";
+            amount.textContent = !r.removed && r.amount !== null ? `${label ? label + " " : ""}${this.format.format(r.amount, "#,0")}` : "";
+            const text = document.createElement("span");
+            text.className = "at-rev-text";
+            if (r.removed) {
+                text.textContent = "Removed";
+            } else {
+                text.textContent = [r.category, r.comment].filter(Boolean).join(" – ");
+                if (current) {
+                    const tag = document.createElement("span");
+                    tag.className = "at-history-tag";
+                    tag.textContent = "Current";
+                    text.appendChild(tag);
+                }
+            }
+            current = false;
+            li.append(when, who, amount, text);
+            list.appendChild(li);
+        }
+        box.appendChild(list);
+        return box;
+    }
+
+    private historyItem(e: HistoryEntry, label: string, revCount = 0): HTMLLIElement {
         const li = document.createElement("li");
-        if (e.latest) li.className = "latest";
+        li.className = [e.latest ? "latest" : "", e.removed ? "removed" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
         // "Nov 26 · 30.11": the month the comment is for, and the report date it was written against
         const month = document.createElement("div");
         month.className = "at-history-month";
-        month.textContent = shortMonth(e.month);
+        if (revCount > 0) {
+            // The month opens its revisions
+            const link = document.createElement("button");
+            link.type = "button";
+            link.className = "at-history-link" + (this.revMonth === e.month ? " open" : "");
+            link.textContent = shortMonth(e.month);
+            link.title = `Show revisions (${revCount})`;
+            link.addEventListener("click", () => this.toggleRevisions(e.month));
+            month.appendChild(link);
+        } else {
+            month.textContent = shortMonth(e.month);
+        }
         if (e.snapshotDate) {
             const d = document.createElement("span");
             d.className = "at-history-date";
@@ -901,9 +989,15 @@ export class Visual implements IVisual {
             tag.textContent = "Last";
             month.appendChild(tag);
         }
+        if (revCount > 1) {
+            const n = document.createElement("span");
+            n.className = "at-history-revs";
+            n.textContent = `${revCount} rev.`;
+            month.appendChild(n);
+        }
         const meta = document.createElement("div");
         meta.className = "at-history-meta";
-        meta.textContent = e.at ? `Submitted ${dateTimeText(e.at)}` : "";
+        meta.textContent = e.at ? `${e.removed ? "Removed" : "Submitted"} ${dateTimeText(e.at)}` : "";
         const by = document.createElement("div");
         by.className = "at-history-by";
         const byName = document.createElement("span");

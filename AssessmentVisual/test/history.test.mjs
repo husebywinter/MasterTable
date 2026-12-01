@@ -45,3 +45,47 @@ assert.equal(h[0].snapshotDate, null);   // v1.4 format
 assert.equal(shortMonth(202611), "Nov 26");
 assert.equal(shortMonth(203001), "Jan 30");
 console.log("history tests passed");
+
+// Revisions: versions per month, newest first; removals from the zero-length version or a gap
+{
+    const { parseRevisions } = require("../.tmp/test/history.js");
+    const r = (...f) => f.join(FIELD_SEP);
+    const v = [
+        r("202611", "2026-11-28T14:02:00", "2026-12-01T10:15:00", "torgeir", "130000", "False", "", "Sendt tilbud"),
+        r("202611", "2026-12-01T10:15:00", "9999-12-31T23:59:59", "kari", "142500", "False", "", "Venter på avtale"),
+        r("202611", "2026-11-21T09:40:00", "2026-11-28T14:02:00", "torgeir", "100000", "False", "", "Lavere pris"),
+        r("202610", "2026-10-05T08:00:00", "2026-10-20T12:00:00", "ola", "90000", "False", "", "Gammel"),
+        r("202610", "2026-10-20T12:00:00", "2026-10-20T12:00:00", "per", "90000", "True", "", "Gammel"),
+        r("202609", "2026-09-05T08:00:00", "2026-09-07T08:00:00", "ola", "", "0", "", "Uten stempel")
+    ].join(ROW_SEP);
+    const m = parseRevisions(v);
+    assert.deepEqual(m.get(202611).map(x => x.comment), ["Venter på avtale", "Sendt tilbud", "Lavere pris"]);
+    assert.equal(m.get(202611).some(x => x.removed), false);
+    const oct = m.get(202610);
+    assert.equal(oct[0].removed, true);
+    assert.equal(oct[0].by, "per");
+    assert.equal(oct[1].comment, "Gammel");
+    assert.equal(oct.length, 2);
+    const sep = m.get(202609);
+    assert.equal(sep[0].removed, true);
+    assert.equal(sep[0].by, null);
+    assert.equal(sep[0].at.getDate(), 7);
+    assert.equal(parseRevisions(null).size, 0);
+    console.log("revision tests passed");
+}
+
+// Cleared months come back in the timeline from Revisions
+{
+    const { parseRevisions, withRemoved } = require("../.tmp/test/history.js");
+    const r = (...f) => f.join(FIELD_SEP);
+    const revs = parseRevisions([
+        r("202612", "2026-12-02T08:00:00", "2026-12-03T09:00:00", "ola", "1", "False", "", "x"),
+        r("202612", "2026-12-03T09:00:00", "2026-12-03T09:00:00", "per", "1", "True", "", "x"),
+        r("202611", "2026-12-01T10:19:00", "9999-12-31T23:59:59", "kari", "100", "False", "", "Ny")
+    ].join(ROW_SEP));
+    const hist = parseHistory(row("202611", "2026-12-01T10:19:00", "kari", "100", "", "2026-11-30", "Ny"));
+    const all = withRemoved(hist, revs, 12);
+    assert.deepEqual(all.map(e => [e.month, !!e.removed, e.latest]), [[202611, false, false], [202612, true, true]]);
+    assert.equal(all[1].by, "per");
+    console.log("removed-month tests passed");
+}

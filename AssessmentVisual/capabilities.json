@@ -55,6 +55,12 @@
             "description": "Optional. The customer's comments per month, from the [Historikk] measure (see DriftOppdrag_DAX.txt). Shown as a timeline when a row is clicked (Format › History)."
         },
         {
+            "name": "revisions",
+            "kind": "Measure",
+            "displayName": "Revisions",
+            "description": "Optional. Every version of the customer's comments, from the [Revisjoner] measure (see DriftOppdrag_DAX.txt). Click a month in the history to see them."
+        },
+        {
             "name": "user",
             "kind": "Measure",
             "displayName": "User",
@@ -93,6 +99,9 @@
                         "max": 1
                     },
                     "history": {
+                        "max": 1
+                    },
+                    "revisions": {
                         "max": 1
                     }
                 }
@@ -143,6 +152,11 @@
                         {
                             "for": {
                                 "in": "history"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "revisions"
                             }
                         },
                         {

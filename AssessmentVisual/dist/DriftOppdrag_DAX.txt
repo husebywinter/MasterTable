@@ -1,5 +1,5 @@
 // ============================================================
-// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.4
+// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.6
 //
 // Bytt ut før bruk:
 //   Kunde[Kundenummer]  -> kolonnen du bruker som Radnøkkel i visualen
@@ -120,6 +120,45 @@ RETURN
     )
 
 
+// ── 3d. Revisjoner  ->  feltet «Revisions» (valgfritt) ────────────────────
+// Alle versjoner av kundens kommentarer, også de som er overskrevet eller
+// tømt. Klikk på en måned i historikken for å se dem.
+// Krever vw_DriftOppdragCommentHistory (DirectQuery, uten relasjon) og at
+// viewet er oppdatert med DriftOppdrag_Revisjoner_SQL.txt (kolonnen IsRemoval).
+// Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ kategori ␟ kommentar,
+// versjonene skilt med ␞. Ikke endre skilletegnene.
+
+Revisjoner =
+VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
+VAR r = SELECTEDVALUE ( vw_DriftOppdragComment[Report] )
+VAR felt = UNICHAR ( 9247 )    // ␟
+VAR rad = UNICHAR ( 9246 )     // ␞
+RETURN
+    IF (
+        NOT ISBLANK ( r ),
+        CALCULATE (
+            CONCATENATEX (
+                vw_DriftOppdragCommentHistory,
+                vw_DriftOppdragCommentHistory[MonthKey] & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidFrom], "yyyy-mm-dd" ) & "T"
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidFrom], "hh:nn:ss" ) & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidTo], "yyyy-mm-dd" ) & "T"
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidTo], "hh:nn:ss" ) & felt
+                    & vw_DriftOppdragCommentHistory[ModifiedBy] & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[AmountAtComment], "0" ) & felt
+                    & IF ( vw_DriftOppdragCommentHistory[IsRemoval], "1", "0" ) & felt
+                    & vw_DriftOppdragCommentHistory[Category] & felt
+                    & vw_DriftOppdragCommentHistory[Comment],
+                rad,
+                vw_DriftOppdragCommentHistory[ValidFrom], ASC
+            ),
+            vw_DriftOppdragCommentHistory[Report] = r,
+            vw_DriftOppdragCommentHistory[MonthKey] <= m,
+            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragCommentHistory[CustomerNo] )
+        )
+    )
+
+
 // ── 4. Innlogget bruker  ->  feltet «Bruker» (revisjonsspor) ──────────────
 
 Bruker = USERPRINCIPALNAME ()
@@ -143,7 +182,8 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Snapshot-beløp      [WIP]                (per side: beløpsmålet)
 //   Statusdato          [Statusdato]          (lagres også som SnapshotDate)
 //   Forrige kommentar   [Forrige kommentar]
-//   Historikk           [Historikk]           (valgfritt, tidslinje ved klikk)
+//   History             [Historikk]           (valgfritt, tidslinje ved klikk)
+//   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
 //   Bruker              [Bruker]
 //
 // Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet
