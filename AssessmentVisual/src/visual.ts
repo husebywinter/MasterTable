@@ -21,8 +21,8 @@ import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
-import { isoDate, monthKey, monthName, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, parseHistory } from "./history";
+import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
+import { HistoryEntry, parseHistory, shortMonth } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -792,13 +792,22 @@ export class Visual implements IVisual {
     private renderHistory(): void {
         const el = this.historyEl;
         const row = this.historyId !== null ? this.historyRows.get(this.historyId) : undefined;
-        if (!this.historyEnabled() || !row) {
-            if (this.historyId !== null) {
-                this.historyId = null;
-                this.table.setSelected(null);
-            }
+        if (!row && this.historyId !== null) {
+            this.historyId = null;
+            this.table.setSelected(null);
+        }
+        if (!this.historyEnabled() || !this.model || this.model.isEmpty) {
             el.style.display = "none";
             el.replaceChildren();
+            return;
+        }
+        if (!row) {
+            el.replaceChildren();
+            el.style.display = "";
+            const hint = document.createElement("div");
+            hint.className = "at-history-hint";
+            hint.textContent = "Klikk på en kunde for å se kommentarhistorikken.";
+            el.appendChild(hint);
             return;
         }
         const h = this.settings.historyCard;
@@ -847,13 +856,20 @@ export class Visual implements IVisual {
         if (e.latest) li.className = "latest";
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
+        // "Nov 26 · 30.11": the month the comment is for, and the report date it was written against
         const month = document.createElement("div");
         month.className = "at-history-month";
-        const name = monthName(e.month);
-        month.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+        month.textContent = shortMonth(e.month);
+        if (e.snapshotDate) {
+            const d = document.createElement("span");
+            d.className = "at-history-date";
+            d.textContent = ` · ${String(e.snapshotDate.getDate()).padStart(2, "0")}.${String(e.snapshotDate.getMonth() + 1).padStart(2, "0")}`;
+            d.title = `Rapportdato ${keyText(e.snapshotDate).split("-").reverse().join(".")}`;
+            month.appendChild(d);
+        }
         const meta = document.createElement("div");
         meta.className = "at-history-meta";
-        meta.textContent = e.at ? dateTimeText(e.at) : "";
+        meta.textContent = e.at ? `Submitted ${dateTimeText(e.at)}` : "";
         const by = document.createElement("div");
         by.className = "at-history-by";
         const byName = document.createElement("span");
@@ -866,7 +882,7 @@ export class Visual implements IVisual {
             tag.textContent = "Siste";
             by.appendChild(tag);
         }
-        li.append(dot, month, meta, by);
+        li.append(dot, month);
 
         const chips = document.createElement("div");
         chips.className = "at-history-chips";
@@ -892,7 +908,8 @@ export class Visual implements IVisual {
         const text = document.createElement("div");
         text.className = "at-history-text";
         text.textContent = e.comment ?? "";
-        li.appendChild(text);
+        // Comment before when and who
+        li.append(text, meta, by);
         return li;
     }
 

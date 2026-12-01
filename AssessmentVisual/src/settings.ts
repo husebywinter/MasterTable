@@ -133,7 +133,7 @@ class ToolbarCard extends FormattingSettingsCard {
     showSave = toggle("showSave", "Lagre", true, "Ctrl+S lagrer også når knappen er skjult");
     showDiscard = toggle("showDiscard", "Forkast", true);
     showDownload = toggle("showDownload", "Eksporter til Excel", false);
-    showRefresh = toggle("showRefresh", "Hent oppdaterte data", true);
+    showRefresh = toggle("showRefresh", "Hent oppdaterte data", false);
     showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)", false, "Slå på for å kjøre tilkoblingstesten (passord admin)");
     showSearch = toggle("showSearch", "Søkefelt", false);
     showStatusDate = toggle("showStatusDate", "Statusdato", true, "«Status per 30.11.2026 · november 2026». Lagring sperres fortsatt hvis datoen mangler.");
@@ -148,7 +148,7 @@ class ToolbarCard extends FormattingSettingsCard {
 
 /** Comment timeline for the clicked row, from the Historikk field. */
 class HistoryCard extends FormattingSettingsCard {
-    show = toggle("show", "Vis historikk ved klikk", false, "Klikk på en rad for å se kundens kommentarer per måned. Krever feltet Historikk.");
+    show = toggle("show", "Vis historikk ved klikk", true, "Klikk på en rad for å se kundens kommentarer per måned. Krever feltet Historikk.");
 
     amountLabel = new formattingSettings.TextInput({
         name: "amountLabel",

@@ -89,8 +89,8 @@ RETURN
 // ── 3c. Historikk  ->  feltet «Historikk» (valgfritt) ─────────────────────
 // Kundens kommentarer per måned slik de står i tabellen nå (én per måned,
 // til og med statusmåneden). Visualen viser dem som tidslinje når man
-// klikker på en rad (Format › Historikk › Vis historikk ved klikk).
-// Format: måned ␟ tidspunkt ␟ bruker ␟ beløp ␟ kategori ␟ kommentar,
+// klikker på en rad (Format › Historikk, på som standard).
+// Format: måned ␟ tidspunkt ␟ bruker ␟ beløp ␟ kategori ␟ rapportdato ␟ kommentar,
 // månedene skilt med ␞. Ikke endre skilletegnene.
 
 Historikk =
@@ -109,6 +109,7 @@ RETURN
                     & vw_DriftOppdragComment[ModifiedBy] & felt
                     & FORMAT ( vw_DriftOppdragComment[AmountAtComment], "0" ) & felt
                     & vw_DriftOppdragComment[Category] & felt
+                    & FORMAT ( vw_DriftOppdragComment[SnapshotDate], "yyyy-mm-dd" ) & felt
                     & vw_DriftOppdragComment[Comment],
                 rad,
                 vw_DriftOppdragComment[MonthKey], ASC

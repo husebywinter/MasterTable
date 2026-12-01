@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { parseHistory, ROW_SEP, FIELD_SEP } = require("../.tmp/test/history.js");
+const { parseHistory, shortMonth, ROW_SEP, FIELD_SEP } = require("../.tmp/test/history.js");
 
 const row = (...f) => f.join(FIELD_SEP);
 const v = [
@@ -35,4 +35,13 @@ assert.equal(last[0].delta, 12499.5);
 assert.equal(parseHistory(row("202611", "", "", "", "", "a", "b"))[0].comment, `a${FIELD_SEP}b`);
 assert.deepEqual(parseHistory(null), []);
 assert.deepEqual(parseHistory(""), []);
+// v1.4.1: snapshot date before the comment
+const n = parseHistory([row("202611", "2026-12-01T10:19:00", "kari", "100", "", "2026-11-30", "Ny"), row("202610", "", "", "", "", "", "Uten dato")].join(ROW_SEP));
+assert.equal(n[1].comment, "Ny");
+assert.equal(n[1].snapshotDate.getDate(), 30);
+assert.equal(n[0].snapshotDate, null);
+assert.equal(n[0].comment, "Uten dato");
+assert.equal(h[0].snapshotDate, null);   // v1.4 format
+assert.equal(shortMonth(202611), "Nov 26");
+assert.equal(shortMonth(203001), "Jan 30");
 console.log("history tests passed");

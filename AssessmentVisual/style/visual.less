@@ -274,6 +274,8 @@ table.at-table {
 .at-history-row { color: @muted; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .at-history-order { margin-left: auto; color: @muted; white-space: nowrap; }
 .at-history-empty { color: @muted; padding: 4px 0; }
+.at-history-hint { color: @muted; font-style: italic; }
+.at-history-date { font-weight: 400; color: @muted; }
 .at-history-track {
     display: flex; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto;
     li {
@@ -288,7 +290,7 @@ table.at-table {
     .latest & { background: @sel; }
 }
 .at-history-month { font-weight: 600; color: @text; }
-.at-history-meta { color: @muted; margin-top: 1px; }
+.at-history-meta { color: @muted; margin-top: 6px; }
 .at-history-by {
     display: flex; align-items: center; gap: 6px; color: @muted; min-width: 0;
     span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
