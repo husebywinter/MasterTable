@@ -100,12 +100,16 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
  * The Revisions field: every version of the customer's comments, from the
  * [Revisjoner] measure over vw_DriftOppdragCommentHistory:
  *
- *   month ␟ validFrom ␟ validTo ␟ modifiedBy ␟ amount ␟ isRemoval ␟ category ␟ comment ␞ …
+ *   month ␟ validFrom ␟ validTo ␟ modifiedBy ␟ amount ␟ isRemoval ␟ snapshotDate ␟ category ␟ comment ␞ …
+ *
+ * snapshotDate came in v1.6.1; the v1.6 measure without it is still read.
  */
 export interface Revision {
     at: Date | null;
     by: string | null;
     amount: number | null;
+    /** Report date the version was written against (SnapshotDate). */
+    snapshotDate: Date | null;
     category: string | null;
     comment: string | null;
     /** The comment was cleared at `at` (by `by` when known). */
@@ -119,21 +123,24 @@ const isOpen = (d: Date | null) => !d || d.getFullYear() >= 9999;
 export function parseRevisions(v: unknown): Map<number, Revision[]> {
     const out = new Map<number, Revision[]>();
     if (typeof v !== "string" || !v.trim()) return out;
-    type Version = { from: Date | null; to: Date | null; by: string | null; amount: number | null; removal: boolean; category: string | null; comment: string | null };
+    type Version = { from: Date | null; to: Date | null; by: string | null; amount: number | null; removal: boolean; snapshotDate: Date | null; category: string | null; comment: string | null };
     const byMonth = new Map<number, Version[]>();
     for (const part of v.split(ROW_SEP)) {
         const f = part.split(FIELD_SEP);
         const month = Number((f[0] ?? "").trim());
         if (!/^\d{6}$/.test(String(month)) || month % 100 < 1 || month % 100 > 12) continue;
         const list = byMonth.get(month) ?? [];
+        // v1.6.1 measure: 9 fields, the 7th a date or empty
+        const d = f.length >= 9 && /^(\d{4}-\d{2}-\d{2})?$/.test((f[6] ?? "").trim()) ? 1 : 0;
         list.push({
             from: parseIsoDateTime((f[1] ?? "").trim()),
             to: parseIsoDateTime((f[2] ?? "").trim()),
             by: text(f[3]),
             amount: amount(f[4]),
             removal: /^(1|true)$/i.test((f[5] ?? "").trim()),
-            category: text(f[6]),
-            comment: text(f.slice(7).join(FIELD_SEP))
+            snapshotDate: d ? parseDate(f[6]) : null,
+            category: text(f[6 + d]),
+            comment: text(f.slice(7 + d).join(FIELD_SEP))
         });
         byMonth.set(month, list);
     }
@@ -143,14 +150,14 @@ export function parseRevisions(v: unknown): Map<number, Revision[]> {
         const revs: Revision[] = [];
         list.forEach((r, i) => {
             if (r.removal) {
-                revs.push({ at: r.from, by: r.by, amount: r.amount, category: null, comment: null, removed: true });
+                revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: null, category: null, comment: null, removed: true });
                 return;
             }
-            revs.push({ at: r.from, by: r.by, amount: r.amount, category: r.category, comment: r.comment, removed: false });
+            revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: r.snapshotDate, category: r.category, comment: r.comment, removed: false });
             // Ended without a next version (rows cleared before the delete-stamp existed): removed, by unknown
             const next = list[i + 1];
             if (!isOpen(r.to) && !(next && time(next.from) === time(r.to))) {
-                revs.push({ at: r.to, by: null, amount: null, category: null, comment: null, removed: true });
+                revs.push({ at: r.to, by: null, amount: null, snapshotDate: null, category: null, comment: null, removed: true });
             }
         });
         out.set(month, revs.reverse());
@@ -169,7 +176,8 @@ export function withRemoved(entries: HistoryEntry[], revisions: Map<number, Revi
     revisions.forEach((revs, month) => {
         const last = revs[0];
         if (months.has(month) || !last?.removed) return;
-        all.push({ month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: null, comment: null, delta: null, latest: false, removed: true });
+        const before = revs.find(r => !r.removed);
+        all.push({ month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: before?.snapshotDate ?? null, comment: null, delta: null, latest: false, removed: true });
     });
     all.sort((a, b) => a.month - b.month);
     if (all.length) all[all.length - 1].latest = true;

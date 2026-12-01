@@ -123,7 +123,10 @@ export class Visual implements IVisual {
     private historyId: string | null = null;
     /** Month (YYYYMM) whose revisions are shown under the timeline. */
     private revMonth: number | null = null;
+    /** "Hide removed" in the history: cleared months and versions are left out (on by default). */
+    private hideRemoved = true;
     private hasHistoryField = false;
+    private hasRevisionsField = false;
     private snapshotHeader = "";
 
     constructor(options: VisualConstructorOptions) {
@@ -275,6 +278,7 @@ export class Visual implements IVisual {
             .map(x => ({ id: x.c.queryName ?? x.c.displayName, header: x.c.displayName, col: x.col }));
         const rows = dataView.table.rows;
         this.hasHistoryField = idx.history >= 0;
+        this.hasRevisionsField = idx.revisions >= 0;
         this.snapshotHeader = idx.snapshot >= 0 ? cols[idx.snapshot].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
         const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
@@ -846,7 +850,15 @@ export class Visual implements IVisual {
         }
         const h = this.settings.historyCard;
         const revisions = parseRevisions(row.revisions);
-        const entries = withRemoved(parseHistory(row.value, h.maxEntries.value), revisions, h.maxEntries.value);
+        if (this.hideRemoved) {
+            revisions.forEach((revs, month) => {
+                const kept = revs.filter(r => !r.removed);
+                if (kept.length) revisions.set(month, kept);
+                else revisions.delete(month);
+            });
+        }
+        const history = parseHistory(row.value, h.maxEntries.value);
+        const entries = this.hideRemoved ? history : withRemoved(history, revisions, h.maxEntries.value);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (this.revMonth !== null && !revisions.has(this.revMonth)) this.revMonth = null;
         // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)
@@ -873,7 +885,21 @@ export class Visual implements IVisual {
         close.title = "Close history";
         close.setAttribute("aria-label", "Close history");
         close.addEventListener("click", () => this.toggleHistory(null));
-        head.append(title, who, order, close);
+        head.append(title, who, order);
+        if (this.hasRevisionsField) {
+            const hide = document.createElement("label");
+            hide.className = "at-check at-history-hide";
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = this.hideRemoved;
+            box.addEventListener("change", () => {
+                this.hideRemoved = box.checked;
+                this.renderHistory();
+            });
+            hide.append(box, document.createTextNode("Hide removed"));
+            head.appendChild(hide);
+        }
+        head.appendChild(close);
         el.appendChild(head);
 
         if (entries.length === 0) {
@@ -905,7 +931,7 @@ export class Visual implements IVisual {
         const head = document.createElement("div");
         head.className = "at-rev-head";
         const title = document.createElement("strong");
-        title.textContent = `Revisions · ${shortMonth(month)}`;
+        title.textContent = `Comment revisions · ${shortMonth(month)}`;
         const order = document.createElement("span");
         order.className = "at-history-order";
         order.textContent = "Newest first";
@@ -913,14 +939,22 @@ export class Visual implements IVisual {
         close.type = "button";
         close.className = "at-diag-close";
         close.textContent = "✕";
-        close.title = "Close revisions";
-        close.setAttribute("aria-label", "Close revisions");
+        close.title = "Close comment revisions";
+        close.setAttribute("aria-label", "Close comment revisions");
         close.addEventListener("click", () => this.toggleRevisions(month));
         head.append(title, order, close);
         box.appendChild(head);
 
         const list = document.createElement("ol");
         list.className = "at-rev-list";
+        const header = document.createElement("li");
+        header.className = "at-rev-header";
+        for (const h of ["Submitted", "By", "Status as of", "Amount", "Comment"]) {
+            const c = document.createElement("span");
+            c.textContent = h;
+            header.appendChild(c);
+        }
+        list.appendChild(header);
         let current = true;
         for (const r of revs) {
             const li = document.createElement("li");
@@ -932,6 +966,9 @@ export class Visual implements IVisual {
             who.className = "at-rev-who";
             who.textContent = r.by ?? (r.removed ? "(unknown)" : "");
             who.title = r.by ?? "";
+            const status = document.createElement("span");
+            status.className = "at-rev-when";
+            status.textContent = r.snapshotDate ? keyText(r.snapshotDate).split("-").reverse().join(".") : "";
             const amount = document.createElement("span");
             amount.className = "at-rev-amount";
             amount.textContent = !r.removed && r.amount !== null ? `${label ? label + " " : ""}${this.format.format(r.amount, "#,0")}` : "";
@@ -949,7 +986,7 @@ export class Visual implements IVisual {
                 }
             }
             current = false;
-            li.append(when, who, amount, text);
+            li.append(when, who, status, amount, text);
             list.appendChild(li);
         }
         box.appendChild(list);
@@ -961,20 +998,21 @@ export class Visual implements IVisual {
         li.className = [e.latest ? "latest" : "", e.removed ? "removed" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
-        // "Nov 26 · 30.11": the month the comment is for, and the report date it was written against
+        // "Status Nov 26 · 30.11": the month the comment is for, and the report date it was written against
         const month = document.createElement("div");
         month.className = "at-history-month";
+        month.appendChild(document.createTextNode("Status "));
         if (revCount > 0) {
             // The month opens its revisions
             const link = document.createElement("button");
             link.type = "button";
             link.className = "at-history-link" + (this.revMonth === e.month ? " open" : "");
             link.textContent = shortMonth(e.month);
-            link.title = `Show revisions (${revCount})`;
+            link.title = `Show comment revisions (${revCount})`;
             link.addEventListener("click", () => this.toggleRevisions(e.month));
             month.appendChild(link);
         } else {
-            month.textContent = shortMonth(e.month);
+            month.appendChild(document.createTextNode(shortMonth(e.month)));
         }
         if (e.snapshotDate) {
             const d = document.createElement("span");
@@ -989,12 +1027,6 @@ export class Visual implements IVisual {
             tag.textContent = "Last";
             month.appendChild(tag);
         }
-        if (revCount > 1) {
-            const n = document.createElement("span");
-            n.className = "at-history-revs";
-            n.textContent = `${revCount} rev.`;
-            month.appendChild(n);
-        }
         const meta = document.createElement("div");
         meta.className = "at-history-meta";
         meta.textContent = e.at ? `${e.removed ? "Removed" : "Submitted"} ${dateTimeText(e.at)}` : "";
@@ -1005,6 +1037,12 @@ export class Visual implements IVisual {
         byName.title = e.by ?? "";
         by.appendChild(byName);
         li.append(dot, month, meta, by);
+        if (this.hasRevisionsField && revCount > 0) {
+            const n = document.createElement("div");
+            n.className = "at-history-revs";
+            n.textContent = `${revCount} rev.`;
+            li.appendChild(n);
+        }
 
         const chips = document.createElement("div");
         chips.className = "at-history-chips";

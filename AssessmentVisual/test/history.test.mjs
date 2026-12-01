@@ -89,3 +89,16 @@ console.log("history tests passed");
     assert.equal(all[1].by, "per");
     console.log("removed-month tests passed");
 }
+
+// v1.6.1 revisions with report date; v1.6 format still read
+{
+    const { parseRevisions } = require("../.tmp/test/history.js");
+    const r = (...f) => f.join(FIELD_SEP);
+    const n = parseRevisions(r("202611", "2026-12-01T10:15:00", "9999-12-31T23:59:59", "kari", "100", "False", "2026-11-30", "", "Ny"));
+    assert.equal(n.get(202611)[0].comment, "Ny");
+    assert.equal(n.get(202611)[0].snapshotDate.getDate(), 30);
+    const o = parseRevisions(r("202611", "2026-12-01T10:15:00", "9999-12-31T23:59:59", "kari", "100", "False", "", "Gammel"));
+    assert.equal(o.get(202611)[0].comment, "Gammel");
+    assert.equal(o.get(202611)[0].snapshotDate, null);
+    console.log("revision report-date tests passed");
+}

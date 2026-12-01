@@ -1,5 +1,5 @@
 // ============================================================
-// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.6
+// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.6.1
 //
 // Bytt ut før bruk:
 //   Kunde[Kundenummer]  -> kolonnen du bruker som Radnøkkel i visualen
@@ -125,7 +125,7 @@ RETURN
 // tømt. Klikk på en måned i historikken for å se dem.
 // Krever vw_DriftOppdragCommentHistory (DirectQuery, uten relasjon) og at
 // viewet er oppdatert med DriftOppdrag_Revisjoner_SQL.txt (kolonnen IsRemoval).
-// Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ kategori ␟ kommentar,
+// Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ rapportdato ␟ kategori ␟ kommentar,
 // versjonene skilt med ␞. Ikke endre skilletegnene.
 
 Revisjoner =
@@ -147,6 +147,7 @@ RETURN
                     & vw_DriftOppdragCommentHistory[ModifiedBy] & felt
                     & FORMAT ( vw_DriftOppdragCommentHistory[AmountAtComment], "0" ) & felt
                     & IF ( vw_DriftOppdragCommentHistory[IsRemoval], "1", "0" ) & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[SnapshotDate], "yyyy-mm-dd" ) & felt
                     & vw_DriftOppdragCommentHistory[Category] & felt
                     & vw_DriftOppdragCommentHistory[Comment],
                 rad,

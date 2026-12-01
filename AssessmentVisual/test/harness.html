@@ -66,6 +66,7 @@ if (DRIFT) {
 }
 // Version log like DriftOppdragComment + history: [key, from, to, by, amount, removal, comment]
 const OPEN = "9999-12-31T23:59:59";
+const eom = ym => { const d = new Date(+ym.slice(0, 4), +ym.slice(4), 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const versions = DRIFT ? [
   ["202611|100100", "2026-11-21T09:40:00", "2026-11-28T14:02:00", "torgeir@firma.no", 4200000, 0, "Kunden ønsker lavere pris"],
   ["202611|100100", "2026-11-28T14:02:00", "2026-12-01T10:15:00", "torgeir@firma.no", 4300000, 0, "Sendt revidert tilbud med 5 % rabatt"],
@@ -121,7 +122,7 @@ function driftDataView() {
     .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.sd ?? "", s.comment ?? ""].join("␟")).join("␞") || null;
   // DAX-like [Revisjoner]: "month␟from␟to␟user␟amount␟isRemoval␟category␟comment" joined by ␞
   const revs = no => cachedVersions.filter(v => Number(v[0].split("|")[1]) === no && Number(v[0].split("|")[0]) <= m)
-    .map(v => [v[0].split("|")[0], v[1], v[2], v[3], v[4], v[5] ? "True" : "False", "", v[6]].join("\u241f")).join("\u241e") || null;
+    .map(v => [v[0].split("|")[0], v[1], v[2], v[3], v[4], v[5] ? "True" : "False", v[5] ? "" : eom(v[0].split("|")[0]), "", v[6]].join("\u241f")).join("\u241e") || null;
   const rows = customers
     .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), revs(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null])
     .sort((a, b) => b[2] - a[2]);

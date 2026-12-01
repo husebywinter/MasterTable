@@ -311,7 +311,8 @@ table.at-table {
     text-decoration: underline dotted; text-underline-offset: 3px;
     &:hover, &.open { text-decoration: underline; }
 }
-.at-history-revs { margin-left: 6px; font-weight: 400; font-size: 11px; color: @muted; }
+.at-history-revs { font-size: 11px; color: @muted; }
+.at-history-hide { margin-left: 4px; white-space: nowrap; font-weight: 400; }
 .at-rev {
     margin-top: 10px; padding-top: 8px; border-top: 1px solid @border;
 }
@@ -322,11 +323,12 @@ table.at-table {
 .at-rev-list {
     margin: 0; padding: 0; list-style: none;
     li {
-        display: grid; grid-template-columns: 110px minmax(80px, 160px) minmax(90px, 130px) 1fr; gap: 10px;
+        display: grid; grid-template-columns: 110px minmax(80px, 160px) 80px minmax(90px, 130px) 1fr; gap: 10px;
         padding: 3px 0; border-bottom: 1px solid #f3f2f1; align-items: baseline;
     }
     li:last-child { border-bottom: none; }
     li.removed .at-rev-text { color: @error; font-style: italic; }
+    li.at-rev-header { color: @muted; font-size: 11px; border-bottom: 1px solid @border; }
 }
 .at-rev-when, .at-rev-who { color: @muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .at-rev-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
