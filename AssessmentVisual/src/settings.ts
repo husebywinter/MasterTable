@@ -162,12 +162,19 @@ class HistoryCard extends FormattingSettingsCard {
         name: "maxEntries",
         displayName: "Number of months",
         description: "The latest months shown (1-36).",
-        value: 12
+        value: 36
+    });
+
+    recentMonths = new formattingSettings.NumUpDown({
+        name: "recentMonths",
+        displayName: "Recent months in detail",
+        description: "Older months are grouped by quarter (click a quarter to open it). 0 = show every month.",
+        value: 6
     });
 
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries];
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries, this.recentMonths];
 }
 
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {

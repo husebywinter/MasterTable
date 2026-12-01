@@ -201,3 +201,34 @@ export function fillReportDates(entries: HistoryEntry[], revisions: Map<number, 
         return { ...e, snapshotDate: new Date(y, m, 0), assumedDate: true };
     });
 }
+
+/** A point on the timeline: one month, or a quarter of older months. */
+export type TimelineItem =
+    | { kind: "month"; entry: HistoryEntry }
+    | { kind: "quarter"; key: string; label: string; entries: HistoryEntry[] };
+
+/** "Q1 26" for 202602. */
+export function quarterLabel(month: number): string {
+    return `Q${Math.ceil((month % 100) / 3)} ${String(Math.floor(month / 100) % 100).padStart(2, "0")}`;
+}
+
+/**
+ * Keeps the newest `recent` months as single points and groups the older
+ * ones by quarter (oldest first). A quarter is never split: when the cut
+ * falls inside one, all its months stay single. recent <= 0 keeps every month.
+ */
+export function groupOlder(entries: HistoryEntry[], recent: number): TimelineItem[] {
+    const n = Math.max(Math.round(recent) || 0, 0);
+    let cut = n > 0 ? Math.max(entries.length - n, 0) : 0;
+    // Never split a quarter: its older months join the recent ones
+    while (cut > 0 && cut < entries.length && quarterLabel(entries[cut - 1].month) === quarterLabel(entries[cut].month)) cut--;
+    const items: TimelineItem[] = [];
+    for (const e of entries.slice(0, cut)) {
+        const label = quarterLabel(e.month);
+        const last = items[items.length - 1];
+        if (last?.kind === "quarter" && last.label === label) last.entries.push(e);
+        else items.push({ kind: "quarter", key: label, label, entries: [e] });
+    }
+    for (const e of entries.slice(cut)) items.push({ kind: "month", entry: e });
+    return items;
+}

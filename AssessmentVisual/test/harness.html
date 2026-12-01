@@ -54,6 +54,14 @@ if (DRIFT) {
   db.set("202610|100100", { comment: "Sluttrapport under godkjenning", amount: 4120000, modifiedBy: "kari@firma.no", at: "2026-11-03T08:40:00" , sd: "2026-10-31" });
   db.set("202609|100100", { comment: "Kunden ønsker lavere pris på volum", amount: 4615000, modifiedBy: "torgeir@firma.no", at: "2026-10-02T13:20:00" , sd: "2026-09-30" });
   db.set("202608|100100", { comment: "Første møte gjennomført, positivt", amount: 3900000, modifiedBy: "ola@firma.no", at: "2026-09-01T09:05:00" , sd: "2026-08-31" });
+  // Older months for Statens vegvesen, so the timeline groups them by quarter
+  [[202510, "Oppstart, avtale signert", 2100000], [202512, "Fremdrift som planlagt", 2600000], [202601, "Endringsordre under behandling", 3050000],
+   [202603, "Venter på godkjent endringsordre", 3400000], [202604, "Endringsordre godkjent, fakturert", 3300000], [202606, "Normal drift", 3650000],
+   [202607, "Normal drift, ny fase startet", 3720000]].forEach(([m, c, a]) => {
+    const y = Math.floor(m / 100), mo = m % 100, eomD = new Date(y, mo, 0);
+    db.set(m + "|100100", { comment: c, amount: a, modifiedBy: "ola@firma.no", at: `${mo === 12 ? y + 1 : y}-${String(mo % 12 + 1).padStart(2, "0")}-02T09:00:00`,
+      sd: `${y}-${String(mo).padStart(2, "0")}-${String(eomD.getDate()).padStart(2, "0")}` });
+  });
   db.set("202610|100114", { comment: "Avtalt delfakturering med kunde", amount: 2150000, modifiedBy: "per@firma.no" });
   db.set("202610|100121", { comment: "Venter på endringsordre", amount: 1720000, modifiedBy: "kari@firma.no" });
   db.set("202609|100135", { comment: "Tvist om tillegg, se sak 4411", amount: 1350000, modifiedBy: "per@firma.no" });

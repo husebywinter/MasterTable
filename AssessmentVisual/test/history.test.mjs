@@ -117,3 +117,21 @@ console.log("history tests passed");
     assert.equal(f[1].assumedDate, true);
     console.log("report-date fallback tests passed");
 }
+
+// Older months grouped by quarter
+{
+    const { groupOlder, quarterLabel } = require("../.tmp/test/history.js");
+    assert.equal(quarterLabel(202602), "Q1 26");
+    assert.equal(quarterLabel(202512), "Q4 25");
+    const months = [202507, 202509, 202510, 202512, 202601, 202603, 202604, 202605, 202606];
+    const entries = months.map(m => ({ month: m }));
+    const g = groupOlder(entries, 3);
+    assert.deepEqual(g.map(x => x.kind === "quarter" ? `${x.label}:${x.entries.length}` : x.entry.month),
+        ["Q3 25:2", "Q4 25:2", "Q1 26:2", 202604, 202605, 202606]);
+    assert.equal(groupOlder(entries, 0).every(x => x.kind === "month"), true);
+    // Cut inside Q2 26 (Apr | May, Jun): Apr stays a single month
+    assert.deepEqual(groupOlder(entries, 2).map(x => x.kind === "quarter" ? x.label : x.entry.month),
+        ["Q3 25", "Q4 25", "Q1 26", 202604, 202605, 202606]);
+    assert.equal(groupOlder(entries.slice(0, 2), 6).every(x => x.kind === "month"), true);
+    console.log("quarter tests passed");
+}

@@ -335,6 +335,11 @@
                     "type": {
                         "numeric": true
                     }
+                },
+                "recentMonths": {
+                    "type": {
+                        "numeric": true
+                    }
                 }
             }
         }

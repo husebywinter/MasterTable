@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, Revision, fillReportDates, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
+import { HistoryEntry, Revision, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -123,6 +123,10 @@ export class Visual implements IVisual {
     private historyId: string | null = null;
     /** Month (YYYYMM) whose revisions are shown under the timeline. */
     private revMonth: number | null = null;
+    /** Quarters of older months the user opened in the timeline ("Q1 26"). */
+    private openQuarters = new Set<string>();
+    /** Quarter just opened: the timeline scrolls to it on the next draw. */
+    private scrollToQuarter: string | null = null;
     /** "Hide removed" in the history: cleared months and versions are left out (on by default). */
     private hideRemoved = true;
     private hasHistoryField = false;
@@ -822,6 +826,7 @@ export class Visual implements IVisual {
         if (!this.historyEnabled()) return;
         this.historyId = id === null || this.historyId === id ? null : id;
         this.revMonth = null;
+        this.openQuarters.clear();
         this.table.setSelected(this.historyId);
         this.renderHistory();
     }
@@ -911,11 +916,56 @@ export class Visual implements IVisual {
         }
         const track = document.createElement("ol");
         track.className = "at-history-track";
-        for (const e of entries) track.appendChild(this.historyItem(e, label, revisions.get(e.month)?.length ?? 0));
+        for (const item of groupOlder(entries, h.recentMonths.value)) {
+            if (item.kind === "month") {
+                track.appendChild(this.historyItem(item.entry, label, revisions.get(item.entry.month)?.length ?? 0));
+                continue;
+            }
+            const open = this.openQuarters.has(item.key);
+            const q = this.quarterItem(item.key, item.label, item.entries.length, open);
+            q.dataset.quarter = item.key;
+            track.appendChild(q);
+            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revisions.get(e.month)?.length ?? 0));
+        }
         el.appendChild(track);
         // Newest is on the right: show it first when the line is wider than the visual
         track.scrollLeft = keepScroll ?? track.scrollWidth;
+        if (this.scrollToQuarter !== null) {
+            const q = track.querySelector<HTMLElement>(`li[data-quarter="${this.scrollToQuarter}"]`);
+            if (q) track.scrollLeft = q.offsetLeft - track.offsetLeft;
+            this.scrollToQuarter = null;
+        }
         if (this.revMonth !== null) el.appendChild(this.revisionList(this.revMonth, revisions.get(this.revMonth) ?? [], label));
+    }
+
+    /** A quarter of older months: "Q1 26 · 2 comments"; a click opens or closes it. */
+    private quarterItem(key: string, label: string, count: number, open: boolean): HTMLLIElement {
+        const li = document.createElement("li");
+        li.className = "quarter" + (open ? " open" : "");
+        const dot = document.createElement("span");
+        dot.className = "at-history-dot";
+        const head = document.createElement("div");
+        head.className = "at-history-month";
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "at-history-link" + (open ? " open" : "");
+        link.textContent = `${label} ${open ? "▾" : "▸"}`;
+        link.title = open ? `Close ${label}` : `Show the months in ${label}`;
+        link.setAttribute("aria-expanded", String(open));
+        link.addEventListener("click", () => {
+            if (this.openQuarters.has(key)) this.openQuarters.delete(key);
+            else {
+                this.openQuarters.add(key);
+                this.scrollToQuarter = key;
+            }
+            this.renderHistory();
+        });
+        head.appendChild(link);
+        const n = document.createElement("div");
+        n.className = "at-history-revs";
+        n.textContent = `${count} comment${count === 1 ? "" : "s"}`;
+        li.append(dot, head, n);
+        return li;
     }
 
     /** Click on a month: show (or hide) its revisions under the timeline. */
