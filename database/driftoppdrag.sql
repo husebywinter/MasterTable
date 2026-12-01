@@ -192,7 +192,7 @@ BEGIN
 
     BEGIN TRANSACTION;
 
-    -- Last save wins: no conflict check, anyone may change anyone's row.
+    -- Last save wins: no conflict check, anyone may change any row.
     -- The overwritten version is kept in dbo.DriftOppdragCommentHistory.
     -- Lock the rows and key ranges first, so two simultaneous saves of the
     -- same new row wait for each other instead of failing on the primary key.
