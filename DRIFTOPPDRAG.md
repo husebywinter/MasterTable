@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.8.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.8.1.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.8.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.8.1.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -148,7 +148,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.8.0.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.8.1.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 

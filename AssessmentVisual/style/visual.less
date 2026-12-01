@@ -308,6 +308,9 @@ table.at-table {
 .at-history-date { font-weight: 400; color: @muted; }
 .at-history-track {
     display: flex; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto;
+    // No scrollbar: the ‹ › arrows (and the mouse wheel / touchpad) page through it
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
     li {
         position: relative; flex: 1 0 190px; max-width: 320px; padding: 18px 16px 0 0; min-width: 0;
         // the line through the dots
@@ -367,3 +370,9 @@ table.at-table {
 .at-rev-text { word-break: break-word; }
 .at-history-track li.removed .at-history-meta { color: @error; }
 .at-history-track li.removed .at-history-dot { background: #fff; border: 1px solid #a19f9d; box-sizing: border-box; }
+.at-history-arrows { margin-left: auto; display: flex; align-items: center; white-space: nowrap; }
+.at-history-arrow {
+    font: inherit; font-size: 14px; line-height: 1; padding: 0 3px; border: none; background: none; color: @muted; cursor: pointer;
+    &:hover { color: @text; }
+    &.off { color: @border; cursor: default; }
+}

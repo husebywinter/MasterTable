@@ -131,6 +131,8 @@ export class Visual implements IVisual {
     private historyId: string | null = null;
     /** Month (YYYYMM) whose revisions are shown under the timeline. */
     private revMonth: number | null = null;
+    /** Watches the timeline width to show or hide the ‹ › arrows. */
+    private trackObserver: ResizeObserver | null = null;
     /** Quarters of older months the user opened in the timeline ("Q1 26"). */
     private openQuarters = new Set<string>();
     /** Quarter just opened: the timeline scrolls to it on the next draw. */
@@ -936,9 +938,22 @@ export class Visual implements IVisual {
         const who = document.createElement("span");
         who.className = "at-history-row";
         who.textContent = row.label;
-        const order = document.createElement("span");
-        order.className = "at-history-order";
-        order.textContent = "Oldest → newest";
+        // ‹ › page through the timeline when it is wider than the panel (shown only then)
+        const arrows = document.createElement("span");
+        arrows.className = "at-history-arrows";
+        arrows.style.visibility = "hidden";
+        const arrow = (text: string, label: string) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "at-history-arrow";
+            b.textContent = text;
+            b.title = label;
+            b.setAttribute("aria-label", label);
+            arrows.appendChild(b);
+            return b;
+        };
+        const older = arrow("‹", "Show older comments");
+        const newer = arrow("›", "Show newer comments");
         const close = document.createElement("button");
         close.type = "button";
         close.className = "at-diag-close";
@@ -946,7 +961,7 @@ export class Visual implements IVisual {
         close.title = "Close history";
         close.setAttribute("aria-label", "Close history");
         close.addEventListener("click", () => this.toggleHistory(null));
-        head.append(title, who, order);
+        head.append(title, who, arrows);
         if (this.hasRevisionsField) {
             const hide = document.createElement("label");
             hide.className = "at-check at-history-hide";
@@ -991,6 +1006,33 @@ export class Visual implements IVisual {
             if (q) track.scrollLeft = q.offsetLeft - track.offsetLeft;
             this.scrollToQuarter = null;
         }
+        const update = () => {
+            const overflow = track.scrollWidth > track.clientWidth + 2;
+            arrows.style.visibility = overflow ? "" : "hidden";
+            older.classList.toggle("off", track.scrollLeft <= 2);
+            newer.classList.toggle("off", track.scrollLeft + track.clientWidth >= track.scrollWidth - 2);
+        };
+        // Own short animation: smooth scrollBy is ignored in some hosts
+        const page = (dir: 1 | -1) => {
+            const from = track.scrollLeft;
+            const to = Math.max(0, Math.min(track.scrollWidth - track.clientWidth, from + dir * track.clientWidth * 0.8));
+            // Timer, not requestAnimationFrame: that does not run while the page is in the background
+            const start = Date.now();
+            const step = () => {
+                const t = Math.min((Date.now() - start) / 200, 1);
+                track.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
+                update();
+                if (t < 1) window.setTimeout(step, 16);
+            };
+            step();
+        };
+        older.addEventListener("click", () => page(-1));
+        newer.addEventListener("click", () => page(1));
+        track.addEventListener("scroll", update, { passive: true });
+        this.trackObserver?.disconnect();
+        this.trackObserver = new ResizeObserver(update);
+        this.trackObserver.observe(track);
+        update();
         if (this.revMonth !== null) el.appendChild(this.revisionList(this.revMonth, revisions.get(this.revMonth) ?? [], label));
     }
 
