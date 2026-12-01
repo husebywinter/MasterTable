@@ -30,6 +30,7 @@ FROM (
 
 -- Sjekk: siste versjoner, nyeste først. IsRemoval = 1 betyr at kommentaren
 -- ble tømt av ModifiedBy på tidspunktet ValidFrom.
-SELECT TOP 20 Report, MonthKey, CustomerNo, Comment, AmountAtComment, ModifiedBy, ValidFrom, ValidTo, IsRemoval
+-- (I EXEC, fordi SQL Server ellers sjekker kolonnen før viewet er oppdatert.)
+EXEC(N'SELECT TOP 20 Report, MonthKey, CustomerNo, Comment, AmountAtComment, ModifiedBy, ValidFrom, ValidTo, IsRemoval
 FROM dbo.vw_DriftOppdragCommentHistory
-ORDER BY ValidFrom DESC;
+ORDER BY ValidFrom DESC;');
