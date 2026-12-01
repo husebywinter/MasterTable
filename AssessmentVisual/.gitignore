@@ -6,5 +6,6 @@ dist/*
 !dist/local.settings.json
 !dist/MasterTable-function.zip
 !dist/*_DAX.txt
+!dist/*_SQL.txt
 webpack.statistics.*.html
 certs/

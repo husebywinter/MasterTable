@@ -1,0 +1,60 @@
+-- ============================================================
+-- Driftsrapport Oppdrag – legg til SnapshotDate (v1.2)
+--
+-- Bruk når driftoppdrag_portal.sql ikke la til kolonnen SnapshotDate
+-- (prosedyren og viewene ble da ikke oppdatert).
+--
+-- FØR DU STARTER: lukk Power BI Desktop. En åpen DirectQuery-rapport
+-- kan holde på tabellen og blokkere endringen.
+--
+-- Azure-portalen › SQL-databasen › Query editor.
+-- Ingen tekst skal være markert når du trykker Run
+-- (da kjøres bare det markerte).
+-- ============================================================
+
+
+-- ── KJØRING 1: legg til kolonnen ─────────────────────────────
+-- Lim inn bare denne blokken og trykk Run.
+-- Forventet: to rader (DriftOppdragComment og DriftOppdragCommentHistory).
+-- Feilmelding? Ta vare på teksten – den forteller årsaken.
+
+IF COL_LENGTH('dbo.DriftOppdragComment', 'SnapshotDate') IS NULL
+    ALTER TABLE dbo.DriftOppdragComment ADD SnapshotDate DATE NULL;
+
+SELECT OBJECT_NAME(object_id) AS tabell, name
+FROM sys.columns
+WHERE name = 'SnapshotDate'
+  AND object_id IN (OBJECT_ID('dbo.DriftOppdragComment'), OBJECT_ID('dbo.DriftOppdragCommentHistory'));
+
+
+-- ── KJØRING 2: prosedyre og views ────────────────────────────
+-- Tøm editoren, lim inn HELE database/driftoppdrag_portal.sql
+-- (fra GitHub) og trykk Run. Eksisterende data beholdes.
+
+
+-- ── KJØRING 3: sjekk ─────────────────────────────────────────
+-- Forventet: 8 objekter med SnapshotDate
+--   DriftOppdragComment, DriftOppdragCommentHistory,
+--   vw_DriftOppdragComment, vw_DriftOppdragCommentHistory,
+--   vw_DriftOppdrag_WIP, vw_DriftOppdrag_Kundefordringer,
+--   vw_DriftOppdrag_OppNedskrivning, vw_DriftOppdrag_Risiko
+-- og prosedyre = ny.
+
+SELECT OBJECT_NAME(object_id) AS objekt
+FROM sys.columns
+WHERE name = 'SnapshotDate'
+ORDER BY 1;
+
+SELECT CASE WHEN OBJECT_DEFINITION(OBJECT_ID('dbo.usp_SaveDriftOppdragComments'))
+            LIKE '%SnapshotDate%' THEN 'ny' ELSE 'gammel' END AS prosedyre;
+
+
+-- ── Etterpå ──────────────────────────────────────────────────
+-- Åpne Power BI, oppdater viewet og lagre en kommentar.
+-- Sjekk at datoen kom med:
+
+SELECT TOP 5 Report, RowKey, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
+FROM dbo.vw_DriftOppdragComment
+ORDER BY ModifiedAt DESC;
+
+-- Rader lagret før v1.2 har tom SnapshotDate til de lagres på nytt.
