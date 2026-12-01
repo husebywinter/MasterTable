@@ -1,0 +1,62 @@
+-- ============================================================
+-- Driftsrapport Oppdrag – kategorier Low / Medium / High
+--
+-- Azure-portalen › SQL-databasen › Query editor.
+-- Ingen tekst skal være markert når du trykker Run.
+-- Trygt å kjøre flere ganger.
+-- ============================================================
+
+
+-- ── 1. Nye kategorier ────────────────────────────────────────
+INSERT INTO dbo.DriftOppdragCategory (Code, SortOrder)
+SELECT v.Code, v.SortOrder
+FROM (VALUES (N'Low', 1), (N'Medium', 2), (N'High', 3)) v(Code, SortOrder)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragCategory c WHERE c.Code = v.Code);
+
+
+-- ── 2. De gamle kan ikke lenger velges ───────────────────────
+-- Slettes ikke: lagrede rader og historikk kan peke på dem.
+UPDATE dbo.DriftOppdragCategory SET IsActive = 0
+WHERE Code IN (N'Til oppfølging', N'Under arbeid', N'Avklart');
+
+
+-- ── 3. Rekkefølge og aktiv for de nye ────────────────────────
+UPDATE dbo.DriftOppdragCategory
+SET SortOrder = CASE Code WHEN N'Low' THEN 1 WHEN N'Medium' THEN 2 WHEN N'High' THEN 3 END,
+    IsActive = 1
+WHERE Code IN (N'Low', N'Medium', N'High');
+
+
+-- ── 4. Sjekk ─────────────────────────────────────────────────
+-- Forventet: Low, Medium, High med IsActive = 1; de gamle tre med 0.
+SELECT Code, SortOrder, IsActive
+FROM dbo.DriftOppdragCategory
+ORDER BY IsActive DESC, SortOrder;
+
+
+-- ============================================================
+-- Power BI (når kategori skal brukes)
+--
+-- DAX-mål (bytt Kunde[Kundenummer] og [MaxDate] som i DriftOppdrag_DAX.txt):
+--
+--   Kategori =
+--   VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+--   RETURN
+--       IF (
+--           HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+--           CALCULATE (
+--               MAX ( vw_DriftOppdragComment[Category] ),
+--               vw_DriftOppdragComment[MonthKey] = m,
+--               TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+--           )
+--       )
+--
+-- Visualen:
+--   Kategori (lagret)                [Kategori]
+--   Format › Tabell › Vis kategori   På
+--   Format › Tabell › Kategorier     Low; Medium; High
+--   Fargekod kategorier              valgfritt (fargene følger rekkefølgen)
+--
+-- Stavemåten må være lik i visualen og i tabellen. En kategori som ikke
+-- er aktiv i databasen, gir «Unknown category» ved lagring.
+-- ============================================================
