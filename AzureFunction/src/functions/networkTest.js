@@ -40,7 +40,7 @@ app.http("networkTest", {
     const server = (process.env.SQL_SERVER || "").trim().replace(/^tcp:/i, "").replace(/,\d+$/, "");
     const result = { sqlServer: server || null, time: new Date().toISOString() };
     if (!server) {
-      result.conclusion = "SQL_SERVER er ikke satt i Environment variables.";
+      result.conclusion = "SQL_SERVER is not set in Environment variables.";
       return { status: 200, jsonBody: result };
     }
 
@@ -59,13 +59,13 @@ app.http("networkTest", {
     }
 
     if (!first) {
-      result.conclusion = "Funksjonen får ikke slått opp SQL-serveren i DNS. IT: sjekk DNS for VNet-et (privat DNS-sone privatelink.database.windows.net).";
+      result.conclusion = "The function cannot resolve the SQL server in DNS. IT: check DNS for the VNet (private DNS zone privatelink.database.windows.net).";
     } else if (!result.dns.private) {
-      result.conclusion = `Funksjonen slår opp SQL til en OFFENTLIG adresse (${first}). IT: DNS i VNet-et må gi den private adressen til pe-swc-sql (privat DNS-sone privatelink.database.windows.net koblet til VNet-et, eller videresending i egen DNS).`;
+      result.conclusion = `The function resolves SQL to a PUBLIC address (${first}). IT: DNS in the VNet must return the private address of pe-swc-sql (private DNS zone privatelink.database.windows.net linked to the VNet, or forwarding in your own DNS).`;
     } else if (!result.tcp1433.open) {
-      result.conclusion = `DNS er riktig (privat adresse ${first}), men port 1433 svarer ikke (${result.tcp1433.error}). IT: åpne TCP 1433 fra subnet-func-integration til pe-swc-sql i NSG og Azure Firewall.`;
+      result.conclusion = `DNS is correct (private address ${first}), but port 1433 is not answering (${result.tcp1433.error}). IT: open TCP 1433 from subnet-func-integration to pe-swc-sql in the NSG and Azure Firewall.`;
     } else {
-      result.conclusion = `Nettverket til SQL virker (privat adresse ${first}, port 1433 åpen). Feiler lagring fortsatt, er det innlogging eller rettigheter i databasen.`;
+      result.conclusion = `The network to SQL works (private address ${first}, port 1433 open). If saving still fails, it is sign-in or permissions in the database.`;
     }
     return { status: 200, jsonBody: result };
   },

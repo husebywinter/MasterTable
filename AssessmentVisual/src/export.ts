@@ -117,8 +117,8 @@ function displayLength(v: unknown): number {
 
 /** Excel sheet names: max 31 characters, none of : \ / ? * [ ] */
 export function safeSheetName(name: string): string {
-    const s = (name || "Vurderinger").replace(/[:\\/?*[\]]/g, " ").trim().slice(0, 31);
-    return s || "Vurderinger";
+    const s = (name || "Assessments").replace(/[:\\/?*[\]]/g, " ").trim().slice(0, 31);
+    return s || "Assessments";
 }
 
 export function workbookBase64(wb: XLSX.WorkBook): string {

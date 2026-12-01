@@ -20,6 +20,7 @@
   <label><input type="checkbox" id="nocors"> Simuler CORS-feil</label>
   <label><input type="checkbox" id="nodb"> Simuler at funksjonen ikke når databasen</label>
   <label><input type="checkbox" id="nofilter"> Simuler at oppdater-trikset ikke virker</label>
+  <label><input type="checkbox" id="stalefirst"> Simuler gamle data før nye</label>
 </div>
 <div id="host"></div>
 <div id="log"></div>
@@ -188,6 +189,7 @@ const host = {
   applyJsonFilter: (f, obj, prop) => {
     log(`FILTER ${obj}.${prop} ${JSON.stringify(f)}`);
     if (document.getElementById("nofilter").checked) return;
+    if (document.getElementById("stalefirst").checked) update();   // old cache once, then fresh
     cached = new Map(db);
     setTimeout(update, 300);
   },

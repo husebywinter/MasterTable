@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.4.2.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
+Samme Function App og samme visual (Vurderingstabell **v1.5.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.4.2.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.5.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -77,39 +77,39 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   | Felt i visualen | Innhold |
   |---|---|
-  | Radnøkkel | `Kunde[Kundenummer]` (bare kunden – måneden kommer fra statusdatoen) |
-  | Infokolonner | `Kundenavn` |
-  | Verdier | `[WIP]` |
-  | Kommentar (lagret) | `[Kommentar]` |
-  | **Snapshot-beløp** | `[WIP]` – beløpet som lagres sammen med kommentaren |
-  | **Statusdato** | `[Statusdato]` |
-  | **Forrige kommentar** | `[Forrige kommentar]` |
-  | Historikk | `[Historikk]` (valgfritt, se under) |
-  | Bruker | `[Bruker]` |
+  | Row key | `Kunde[Kundenummer]` (bare kunden – måneden kommer fra statusdatoen) |
+  | Info columns | `Kundenavn` |
+  | Values | `[WIP]` |
+  | Comment (saved) | `[Kommentar]` |
+  | **Snapshot amount** | `[WIP]` – beløpet som lagres sammen med kommentaren |
+  | **Status date** | `[Statusdato]` |
+  | **Previous comment** | `[Forrige kommentar]` |
+  | History | `[Historikk]` (valgfritt, se under) |
+  | User | `[Bruker]` |
 
   **Format › Write-back**
   - Function URL: `https://func-powerbiwriteback-cjgbb5gbfkh4gzad.swedencentral-01.azurewebsites.net/api/driftoppdrag/save`
   - Function key: samme `default`-nøkkel som før
   - Kontekst: `WIP` (de andre sidene: `Kundefordringer`, `OppNedskrivning`, `Risiko`)
 
-  **Format › Tabell › Vis kategori:** Av.
+  **Format › Table › Show category:** Av.
 
-  **Format › Tabell › Sorter etter:** velg verdikolonnen (f.eks. `WIP`) og **Sorteringsrekkefølge** *Høyest til lavest* (standard) eller *Lavest til høyest*. Tabellen åpner sortert slik; brukeren kan klikke på en overskrift for å sortere annerledes (tall: høyest først ved første klikk). Tomme verdier havner alltid nederst.
+  **Format › Table › Sort by:** velg verdikolonnen (f.eks. `WIP`) og **Sort order** *Highest to lowest* (standard) eller *Lowest to highest*. Tabellen åpner sortert slik; brukeren kan klikke på en overskrift for å sortere annerledes (tall: høyest først ved første klikk). Tomme verdier havner alltid nederst.
 
-  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Som standard vises bare **Lagre**, **Forkast** (X) og statusdatoen; resten (også *Hent oppdaterte data*) slår du på her. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
+  **Format › Toolbar:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Som standard vises bare **Lagre**, **Forkast** (X) og statusdatoen; resten (også *Hent oppdaterte data*) slår du på her. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
 
-  **Format › Historikk** (på som standard): legg målet `[Historikk]` fra [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt) i feltet **Historikk**. Under tabellen står «Klikk på en kunde for å se kommentarhistorikken». Når brukeren klikker på en kunde, vises kundens kommentarer som en tidslinje fra eldst til nyest. Hvert punkt viser «Nov 26 · 30.11» (måneden kommentaren gjelder og rapportdatoen den ble skrevet mot, `SnapshotDate`), «Submitted 01.12.2026 10:19», hvem som lagret, og under det beløpet (med endring fra måneden før), kategori og kommentaren. Den nyeste er merket «Siste». Det er det som står i `DriftOppdragComment` nå, én kommentar per måned til og med statusmåneden, ikke alle tidligere versjoner (de ligger i `vw_DriftOppdragCommentHistory`). Klikk på raden igjen eller ✕ for å lukke. Uten feltet Historikk vises ingenting; slå av under Format › Historikk om historikken ikke skal brukes. *Navn på beløp* (standard: navnet på Snapshot-beløp) og *Antall måneder* (standard 12) kan endres. Ingen endring i database eller funksjon.
+  **Format › History** (på som standard): legg målet `[Historikk]` fra [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt) i feltet **History**. Under tabellen står «Click a customer to see the comment history» (historikken er på engelsk). Når brukeren klikker på en kunde, vises kundens kommentarer som en tidslinje fra eldst til nyest. Hvert punkt viser «Nov 26 · 30.11» (måneden kommentaren gjelder og rapportdatoen den ble skrevet mot, `SnapshotDate`), «Submitted 01.12.2026 10:19», hvem som lagret, og under det beløpet (med endring fra måneden før), kategori og kommentaren. Den nyeste er merket «Last» ved måneden. Det er det som står i `DriftOppdragComment` nå, én kommentar per måned til og med statusmåneden, ikke alle tidligere versjoner (de ligger i `vw_DriftOppdragCommentHistory`). Klikk på raden igjen eller ✕ for å lukke. Uten feltet Historikk vises ingenting; slå av under Format › History om historikken ikke skal brukes. *Navn på beløp* (standard: navnet på Snapshot-beløp) og *Antall måneder* (standard 12) kan endres. Ingen endring i database eller funksjon.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
   **Slik oppfører den seg**
-  - Verktøylinjen viser «Status per 30.11.2026 · november 2026». Kommentarer lagres på den måneden.
+  - Verktøylinjen viser «Status as of 30.11.2026 · November 2026». Kommentarer lagres på den måneden.
   - Har kunden ingen kommentar for måneden, vises siste tidligere kommentar i grått («Okt: …», «Des 2025: …»). *Bruk* (eller Ctrl+Enter i feltet) tar den med, så kan den endres før lagring.
   - Velges en annen dato i datofilteret, følger måned, tall og kommentarer med. Står filteret på «Alle», brukes `[MaxDate]` (siste dato).
   - Mangler statusdatoen, står det «Statusdato mangler» i rødt, og lagring sperres.
 
 - [ ] **7. Test**
-  Slå på puls-knappen (Format › Verktøylinje › Innstillinger), klikk den, skriv passordet `admin` og trykk *Start test* (alle steg grønne), skriv en kommentar og lagre. Sjekk i Query editor:
+  Slå på puls-knappen (Format › Toolbar › Innstillinger), klikk den, skriv passordet `admin` og trykk *Start test* (alle steg grønne), skriv en kommentar og lagre. Sjekk i Query editor:
   ```sql
   SELECT * FROM dbo.vw_DriftOppdragComment ORDER BY ModifiedAt DESC;
   ```
@@ -136,7 +136,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.4.2.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.5.0.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 
@@ -156,7 +156,7 @@ Trikset er laget uten å kunne testes i ekte Power BI. Sier visualen «Fikk ikke
 
 ## Tilkoblingstest
 
-Puls-knappen (lengst til høyre i verktøylinjen) åpner tilkoblingstesten. Den er skjult som standard: slå på **Format › Verktøylinje › Innstillinger (tilkoblingstest)** når du trenger den. Passord: `admin`. Passordet skjuler bare testen for vanlige brukere; det står i visualens kode og er ingen sikkerhetssperre. Feiler en lagring, ser brukeren bare feilmeldingen og beskjed om at rapporteier kan kjøre testen.
+Puls-knappen (lengst til høyre i verktøylinjen) åpner tilkoblingstesten. Den er skjult som standard: slå på **Format › Toolbar › Innstillinger (tilkoblingstest)** når du trenger den. Passord: `admin`. Passordet skjuler bare testen for vanlige brukere; det står i visualens kode og er ingen sikkerhetssperre. Feiler en lagring, ser brukeren bare feilmeldingen og beskjed om at rapporteier kan kjøre testen.
 
 ## Testdata
 

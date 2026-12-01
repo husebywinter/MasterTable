@@ -9,16 +9,16 @@ assert.equal(monthKey(toDate("2026-10-31T00:00:00")), 202610);
 assert.equal(monthKey(toDate("2026-01-05")), 202601);
 assert.equal(toDate(null), null);
 assert.equal(toDate("tull"), null);
-assert.equal(monthName(202611), "november 2026");
-assert.equal(statusText(d), "Status per 30.11.2026 · november 2026");
+assert.equal(monthName(202611), "November 2026");
+assert.equal(statusText(d), "Status as of 30.11.2026 · November 2026");
 
 assert.deepEqual(parsePrevious("202610|Venter på endringsordre"), { text: "Venter på endringsordre", month: 202610 });
 assert.deepEqual(parsePrevious("Bare tekst"), { text: "Bare tekst", month: null });
 assert.equal(parsePrevious(null), null);
 assert.equal(parsePrevious("202610|  "), null);
-assert.equal(previousLabel({ text: "x", month: 202610 }, 202611), "Okt: x");
-assert.equal(previousLabel({ text: "x", month: 202512 }, 202601), "Des 2025: x");
-assert.equal(previousLabel({ text: "x", month: null }, 202611), "Sist: x");
+assert.equal(previousLabel({ text: "x", month: 202610 }, 202611), "Oct: x");
+assert.equal(previousLabel({ text: "x", month: 202512 }, 202601), "Dec 2025: x");
+assert.equal(previousLabel({ text: "x", month: null }, 202611), "Last: x");
 assert.equal(isoDate(new Date(2026, 10, 30)), "2026-11-30");
 assert.equal(isoDate(new Date(2026, 0, 5)), "2026-01-05");
 // status date as UTC text: local midnight 01.12 in Oslo arrives as 30.11 23:00Z

@@ -8,8 +8,8 @@ import FormattingSettingsModel = formattingSettings.Model;
 
 export const SORT_NONE = "";
 export const SORT_DIRECTIONS = [
-    { value: "desc", displayName: "Høyest til lavest" },
-    { value: "asc", displayName: "Lavest til høyest" }
+    { value: "desc", displayName: "Highest to lowest" },
+    { value: "asc", displayName: "Lowest to highest" }
 ];
 
 export const DEFAULT_CATEGORIES = "Justert; Ikke justert; Kan ikke justeres";
@@ -19,7 +19,7 @@ class WriteBackCard extends FormattingSettingsCard {
     endpoint = new formattingSettings.TextInput({
         name: "endpoint",
         displayName: "Function URL",
-        description: "…/api/assessment/save (vw_Assessment) eller …/api/driftoppdrag/save (Driftsrapport Oppdrag)",
+        description: "…/api/assessment/save (vw_Assessment) or …/api/driftoppdrag/save (Driftsrapport Oppdrag)",
         placeholder: "https://<app>.azurewebsites.net/api/assessment/save",
         value: ""
     });
@@ -27,23 +27,23 @@ class WriteBackCard extends FormattingSettingsCard {
     functionKey = new formattingSettings.TextInput({
         name: "functionKey",
         displayName: "Function key",
-        description: "Sendes som ?code= i URL-en. Lagres i rapporten og er synlig for alle som kan redigere den.",
+        description: "Sent as ?code= in the URL. Stored in the report and visible to everyone who can edit it.",
         placeholder: "function key",
         value: ""
     });
 
     context = new formattingSettings.TextInput({
         name: "context",
-        displayName: "Kontekst",
-        description: "Skiller rapporter, f.eks. Ratejustering. For driftoppdrag: WIP, Kundefordringer, OppNedskrivning eller Risiko.",
+        displayName: "Context",
+        description: "Separates reports, e.g. Ratejustering. For Driftsrapport: WIP, Kundefordringer, OppNedskrivning or Risiko.",
         placeholder: "Ratejustering",
         value: ""
     });
 
     refreshAfterSave = new formattingSettings.ToggleSwitch({
         name: "refreshAfterSave",
-        displayName: "Oppdater data etter lagring",
-        description: "Spør modellen på nytt (nyttig med DirectQuery mot vw_Assessment)",
+        displayName: "Refresh data after saving",
+        description: "Queries the model again (useful with DirectQuery)",
         value: true
     });
 
@@ -55,70 +55,70 @@ class WriteBackCard extends FormattingSettingsCard {
 class TableCard extends FormattingSettingsCard {
     title = new formattingSettings.TextInput({
         name: "title",
-        displayName: "Tittel",
-        placeholder: "Tittel",
+        displayName: "Title",
+        placeholder: "Title",
         value: ""
     });
 
     fontSize = new formattingSettings.NumUpDown({
         name: "fontSize",
-        displayName: "Tekststørrelse",
+        displayName: "Text size",
         value: 12
     });
 
     showCategory = new formattingSettings.ToggleSwitch({
         name: "showCategory",
-        displayName: "Vis kategori",
-        description: "Slå av for bare kommentar. Feltet Kategori (lagret) trengs da ikke.",
+        displayName: "Show category",
+        description: "Turn off for comments only. The Category (saved) field is then not needed.",
         value: true
     });
 
     categories = new formattingSettings.TextInput({
         name: "categories",
-        displayName: "Kategorier",
-        description: "Valgene i nedtrekkslisten, skilt med semikolon. Må finnes i dbo.AssessmentCategory.",
+        displayName: "Categories",
+        description: "The choices in the dropdown, separated by semicolons. Must exist in the category table in the database.",
         placeholder: DEFAULT_CATEGORIES,
         value: DEFAULT_CATEGORIES
     });
 
     categoryHeader = new formattingSettings.TextInput({
         name: "categoryHeader",
-        displayName: "Overskrift kategori",
-        placeholder: "Kategori",
-        value: "Kategori"
+        displayName: "Category header",
+        placeholder: "Category",
+        value: "Category"
     });
 
     commentHeader = new formattingSettings.TextInput({
         name: "commentHeader",
-        displayName: "Overskrift kommentar",
-        placeholder: "Kommentar",
-        value: "Kommentar"
+        displayName: "Comment header",
+        placeholder: "Comment",
+        value: "Comment"
     });
 
     colorCategories = new formattingSettings.ToggleSwitch({
         name: "colorCategories",
-        displayName: "Fargekod kategorier",
+        displayName: "Color-code categories",
         value: true
     });
 
     /** Items are the value columns of the current data; filled in by the visual (see Visual.fillSortItems). */
     sortColumn = new formattingSettings.ItemDropdown({
         name: "sortColumn",
-        displayName: "Sorter etter",
-        description: "Verdikolonnen tabellen sorteres etter når den åpnes. Klikk på en overskrift for å sortere annerledes.",
-        items: [{ value: SORT_NONE, displayName: "Ingen (rekkefølge fra Power BI)" }],
-        value: { value: SORT_NONE, displayName: "Ingen (rekkefølge fra Power BI)" }
+        displayName: "Sort by",
+        description: "The value column the table is sorted by when it opens. Click a header to sort differently.",
+        items: [{ value: SORT_NONE, displayName: "None (order from Power BI)" }],
+        value: { value: SORT_NONE, displayName: "None (order from Power BI)" }
     });
 
     sortDirection = new formattingSettings.ItemDropdown({
         name: "sortDirection",
-        displayName: "Sorteringsrekkefølge",
+        displayName: "Sort order",
         items: SORT_DIRECTIONS,
         value: SORT_DIRECTIONS[0]
     });
 
     name: string = "table";
-    displayName: string = "Tabell";
+    displayName: string = "Table";
     slices: Array<FormattingSettingsSlice> = [
         this.title, this.fontSize, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories,
         this.sortColumn, this.sortDirection
@@ -130,17 +130,17 @@ const toggle = (name: string, displayName: string, value: boolean, description?:
 
 /** Which toolbar controls are shown. */
 class ToolbarCard extends FormattingSettingsCard {
-    showSave = toggle("showSave", "Lagre", true, "Ctrl+S lagrer også når knappen er skjult");
-    showDiscard = toggle("showDiscard", "Forkast", true);
-    showDownload = toggle("showDownload", "Eksporter til Excel", false);
-    showRefresh = toggle("showRefresh", "Hent oppdaterte data", false);
-    showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)", false, "Slå på for å kjøre tilkoblingstesten (passord admin)");
-    showSearch = toggle("showSearch", "Søkefelt", false);
-    showStatusDate = toggle("showStatusDate", "Statusdato", true, "«Status per 30.11.2026 · november 2026». Lagring sperres fortsatt hvis datoen mangler.");
-    showOnlyChanged = toggle("showOnlyChanged", "Bare endrede", false);
+    showSave = toggle("showSave", "Save", true, "Ctrl+S also saves when the button is hidden");
+    showDiscard = toggle("showDiscard", "Discard", true);
+    showDownload = toggle("showDownload", "Export to Excel", false);
+    showRefresh = toggle("showRefresh", "Get updated data", false);
+    showAdmin = toggle("showAdmin", "Settings (connection test)", false, "Turn on to run the connection test (password admin)");
+    showSearch = toggle("showSearch", "Search box", false);
+    showStatusDate = toggle("showStatusDate", "Status date", true, "«Status as of 30.11.2026 · November 2026». Saving is still blocked if the date is missing.");
+    showOnlyChanged = toggle("showOnlyChanged", "Only changed", false);
 
     name: string = "toolbar";
-    displayName: string = "Verktøylinje";
+    displayName: string = "Toolbar";
     slices: Array<FormattingSettingsSlice> = [
         this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate
     ];
@@ -148,25 +148,25 @@ class ToolbarCard extends FormattingSettingsCard {
 
 /** Comment timeline for the clicked row, from the Historikk field. */
 class HistoryCard extends FormattingSettingsCard {
-    show = toggle("show", "Vis historikk ved klikk", true, "Klikk på en rad for å se kundens kommentarer per måned. Krever feltet Historikk.");
+    show = toggle("show", "Show history on click", true, "Click a row to see the customer's comments per month. Needs the History field.");
 
     amountLabel = new formattingSettings.TextInput({
         name: "amountLabel",
-        displayName: "Navn på beløp",
-        description: "Vises foran beløpet, f.eks. WIP. Tomt = navnet på Snapshot-beløp.",
+        displayName: "Amount label",
+        description: "Shown before the amount, e.g. WIP. Empty = the name of the Snapshot amount field.",
         placeholder: "WIP",
         value: ""
     });
 
     maxEntries = new formattingSettings.NumUpDown({
         name: "maxEntries",
-        displayName: "Antall måneder",
-        description: "De siste månedene som vises (1-36).",
+        displayName: "Number of months",
+        description: "The latest months shown (1-36).",
         value: 12
     });
 
     name: string = "history";
-    displayName: string = "Historikk";
+    displayName: string = "History";
     slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries];
 }
 

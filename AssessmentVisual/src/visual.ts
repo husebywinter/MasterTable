@@ -91,6 +91,11 @@ export class Visual implements IVisual {
     private readonly saved = new Map<string, SavedValue>();
     /** Set after save + refresh: the next data load tells the user if the data is still behind. */
     private checkAfterSave = false;
+    /** Status text of the last save, restored when fresh data replaces the "not updated" note. */
+    private savedStatus = "";
+    /** Rows still shown from the save (report data behind), as of the last data load. */
+    private staleRows = 0;
+    private staleTimer: number | null = null;
     /** The connection test is behind a password; unlocked until the report is reloaded. */
     private adminUnlocked = false;
     /** Key columns of the current data, for the refresh filter. */
@@ -134,23 +139,23 @@ export class Visual implements IVisual {
 
         const toolbar = document.createElement("div");
         toolbar.className = "at-toolbar";
-        this.addButton(toolbar, "save", "Lagre til databasen (Ctrl+S)", () => void this.save());
-        this.addButton(toolbar, "discard", "Forkast endringer", () => this.discard());
-        this.addButton(toolbar, "download", "Eksporter til Excel (rader som vises)", () => void this.exportXlsx());
-        this.addButton(toolbar, "refresh", "Hent oppdaterte data", () => this.refreshData(true));
-        this.addButton(toolbar, "admin", "Innstillinger (tilkoblingstest for rapporteier)", () => this.openAdmin());
+        this.addButton(toolbar, "save", "Save to the database (Ctrl+S)", () => void this.save());
+        this.addButton(toolbar, "discard", "Discard changes", () => this.discard());
+        this.addButton(toolbar, "download", "Export to Excel (rows shown)", () => void this.exportXlsx());
+        this.addButton(toolbar, "refresh", "Get updated data", () => this.refreshData(true));
+        this.addButton(toolbar, "admin", "Settings (connection test for the report owner)", () => this.openAdmin());
 
         this.searchEl = document.createElement("input");
         this.searchEl.type = "search";
         this.searchEl.className = "at-search";
-        this.searchEl.placeholder = "Søk…";
-        this.searchEl.setAttribute("aria-label", "Søk i tabellen");
+        this.searchEl.placeholder = "Search…";
+        this.searchEl.setAttribute("aria-label", "Search the table");
         this.searchEl.addEventListener("input", () => this.table.setSearch(this.searchEl.value));
         toolbar.appendChild(this.searchEl);
 
         this.filterEl = document.createElement("select");
         this.filterEl.className = "at-filter";
-        this.filterEl.setAttribute("aria-label", "Filtrer på kategori");
+        this.filterEl.setAttribute("aria-label", "Filter by category");
         this.filterEl.addEventListener("change", () => this.table.setCategoryFilter(this.filterEl.value));
         toolbar.appendChild(this.filterEl);
 
@@ -159,7 +164,7 @@ export class Visual implements IVisual {
         this.changedEl = document.createElement("input");
         this.changedEl.type = "checkbox";
         this.changedEl.addEventListener("change", () => this.table.setOnlyChanged(this.changedEl.checked));
-        changedLabel.append(this.changedEl, document.createTextNode("Bare endrede"));
+        changedLabel.append(this.changedEl, document.createTextNode("Only changed"));
         toolbar.appendChild(changedLabel);
 
         this.badgeEl = document.createElement("span");
@@ -216,13 +221,13 @@ export class Visual implements IVisual {
             const context = this.settings.writeBackCard.context.value.trim();
             if (context !== this.lastContext && this.model?.changeCount) {
                 this.model.discard();
-                this.setStatus("Konteksten ble endret – ulagrede endringer er forkastet.", true);
+                this.setStatus("The context changed – unsaved changes were discarded.", true);
             }
             this.lastContext = context;
 
             if (options.type & powerbi.VisualUpdateType.Data) {
                 if (dataView?.metadata?.segment && this.host.fetchMoreData(true)) {
-                    this.setStatus("Henter flere rader…");
+                    this.setStatus("Loading more rows…");
                     this.host.eventService.renderingFinished(options);
                     return;   // update() is called again with the next segment
                 }
@@ -248,12 +253,12 @@ export class Visual implements IVisual {
     private loadData(dataView: DataView | undefined): void {
         const cols = dataView?.table?.columns ?? [];
         const missing: string[] = [];
-        if (!cols.some(c => c.roles?.key)) missing.push("Radnøkkel");
-        if (this.settings.tableCard.showCategory.value && !cols.some(c => c.roles?.category)) missing.push("Kategori (lagret)");
-        if (!cols.some(c => c.roles?.comment)) missing.push("Kommentar (lagret)");
+        if (!cols.some(c => c.roles?.key)) missing.push("Row key");
+        if (this.settings.tableCard.showCategory.value && !cols.some(c => c.roles?.category)) missing.push("Category (saved)");
+        if (!cols.some(c => c.roles?.comment)) missing.push("Comment (saved)");
         if (missing.length > 0) {
             this.model = null;
-            this.showMessage("Legg til felt i: " + missing.join(", "));
+            this.showMessage("Add fields to: " + missing.join(", "));
             return;
         }
 
@@ -286,12 +291,7 @@ export class Visual implements IVisual {
             value: idx.history >= 0 ? rows[i][idx.history] : null
         }]));
         const overlaid = applySaved(source, this.saved);
-        if (this.checkAfterSave) {
-            this.checkAfterSave = false;
-            if (overlaid > 0) {
-                this.setStatus(`${this.statusEl.textContent} Rapportens data er ikke oppdatert ennå – viser lagrede verdier.`.trim());
-            }
-        }
+        this.noteStale(overlaid);
         this.user = idx.user >= 0 ? rows.map(r => Visual.text(r[idx.user])).find(Boolean) ?? null : null;
 
         const fresh = new AssessmentModel(source);
@@ -300,7 +300,7 @@ export class Visual implements IVisual {
         // Conflict marks stay until the next save; drop marks for rows that are gone
         this.conflicts.forEach((_, id) => { if (!fresh.row(id)) this.conflicts.delete(id); });
         this.model = fresh;
-        this.showMessage(fresh.isEmpty ? "Ingen data for gjeldende filter." : "");
+        this.showMessage(fresh.isEmpty ? "No data for the current filter." : "");
     }
 
     /**
@@ -335,6 +335,24 @@ export class Visual implements IVisual {
         this.filterChecked = true;
         const saved = JSON.stringify(options.jsonFilters ?? []) + JSON.stringify(dataView?.metadata?.objects?.general ?? {});
         if (hasIllegalXml(saved)) this.refreshData(false);
+    }
+
+    private static readonly STALE_NOTE = "The report data is not updated yet – showing saved values.";
+
+    /**
+     * After a save: remembers whether the report still shows old values for the
+     * saved rows. When fresh data arrives, a "not updated" note is removed again.
+     */
+    private noteStale(overlaid: number): void {
+        if (!this.checkAfterSave) return;
+        this.staleRows = overlaid;
+        if (overlaid > 0) return;
+        this.checkAfterSave = false;
+        if (this.staleTimer !== null) {
+            clearTimeout(this.staleTimer);
+            this.staleTimer = null;
+        }
+        if (this.statusEl.textContent?.endsWith(Visual.STALE_NOTE)) this.setStatus(this.savedStatus);
     }
 
     /** Column positions by role, in the order of the fields in the wells. */
@@ -376,7 +394,7 @@ export class Visual implements IVisual {
         this.statusMonth = date ? monthKey(date) : null;
         this.statusIso = date ? isoDate(date) : null;
         this.statusMissing = !date && rows.length > 0;
-        this.badgeEl.textContent = date ? statusText(date) : this.statusMissing ? "Statusdato mangler" : "";
+        this.badgeEl.textContent = date ? statusText(date) : this.statusMissing ? "Status date missing" : "";
         this.badgeEl.classList.toggle("error", this.statusMissing);
     }
 
@@ -439,7 +457,7 @@ export class Visual implements IVisual {
         if (!this.model || this.model.changeCount === 0) return;
         this.model.discard();
         this.conflicts.clear();
-        this.setStatus("Endringene er forkastet.");
+        this.setStatus("Changes discarded.");
         this.render();
     }
 
@@ -449,7 +467,7 @@ export class Visual implements IVisual {
         const model = this.model;
         if (!model || this.saving) return;
         if (model.changeCount === 0) {
-            this.setStatus("Ingenting å lagre.");
+            this.setStatus("Nothing to save.");
             return;
         }
         const wb = this.settings.writeBackCard;
@@ -457,12 +475,12 @@ export class Visual implements IVisual {
         const context = wb.context.value.trim();
         const endpointError = validateEndpoint(endpoint);
         if (endpointError || !context) {
-            this.setStatus(endpointError ?? "Sett Kontekst under Format › Write-back.", true);
+            this.setStatus(endpointError ?? "Set Context under Format › Write-back.", true);
             return;
         }
 
         if (this.statusMissing) {
-            this.setStatus("Statusdato mangler – velg en dato i rapporten før du lagrer.", true);
+            this.setStatus("Status date missing – pick a date in the report before saving.", true);
             return;
         }
 
@@ -472,7 +490,7 @@ export class Visual implements IVisual {
         const payload = model.buildPayload(this.pendingBatch.id, context, this.user);
 
         this.saving = true;
-        this.setStatus("Lagrer…");
+        this.setStatus("Saving…");
         this.updateButtons();
         try {
             const result = await saveAssessments(endpoint, wb.functionKey.value.trim(), payload);
@@ -493,10 +511,20 @@ export class Visual implements IVisual {
             this.conflicts.clear();
             const time = clockText(new Date(result.savedAt));
             this.setStatus(result.status === "duplicate"
-                ? `Allerede lagret (${time}).`
-                : `Lagret ${time}: ${result.inserted} nye, ${result.updated} endret, ${result.deleted} fjernet.`);
+                ? `Already saved (${time}).`
+                : `Saved ${time}: ${result.inserted} new, ${result.updated} changed, ${result.deleted} removed.`);
             if (wb.refreshAfterSave.value) {
+                this.savedStatus = this.statusEl.textContent ?? "";
                 this.checkAfterSave = true;
+                this.staleRows = payload.rows.length;   // behind until fresh data shows otherwise
+                if (this.staleTimer !== null) clearTimeout(this.staleTimer);
+                // Power BI can send the old data once before the fresh data: judge after a few seconds
+                this.staleTimer = window.setTimeout(() => {
+                    this.staleTimer = null;
+                    if (this.checkAfterSave && this.staleRows > 0 && this.statusEl.textContent === this.savedStatus) {
+                        this.setStatus(`${this.savedStatus} ${Visual.STALE_NOTE}`.trim());
+                    }
+                }, 6000);
                 this.refreshData(false);
             }
         } catch (err) {
@@ -530,14 +558,14 @@ export class Visual implements IVisual {
             this.host.applyJsonFilter(filter, "general", "selfFilter", powerbi.FilterAction.merge);
         }
         if (this.refreshWait) clearTimeout(this.refreshWait.timer);
-        if (report) this.setStatus("Henter data…");
+        if (report) this.setStatus("Loading data…");
         this.refreshWait = {
             report,
             timer: window.setTimeout(() => {
                 const wait = this.refreshWait;
                 this.refreshWait = null;
                 if (wait?.report) {
-                    this.setStatus("Fikk ikke hentet nye data automatisk. Trykk Oppdater (Refresh) i Power BI.", true);
+                    this.setStatus("Could not get new data automatically. Click Refresh in Power BI.", true);
                 }
             }, 10000)
         };
@@ -549,7 +577,7 @@ export class Visual implements IVisual {
         if (!wait) return;
         clearTimeout(wait.timer);
         this.refreshWait = null;
-        if (wait.report) this.setStatus(`Oppdatert ${clockText(new Date())}.`);
+        if (wait.report) this.setStatus(`Updated ${clockText(new Date())}.`);
     }
 
     /**
@@ -574,7 +602,7 @@ export class Visual implements IVisual {
         const form = document.createElement("form");
         form.className = "at-admin";
         const label = document.createElement("label");
-        label.textContent = "Passord for tilkoblingstest: ";
+        label.textContent = "Password for the connection test: ";
         const pw = document.createElement("input");
         pw.type = "password";
         pw.autocomplete = "off";
@@ -588,8 +616,8 @@ export class Visual implements IVisual {
         cancel.type = "button";
         cancel.className = "at-diag-close";
         cancel.textContent = "✕";
-        cancel.title = "Lukk";
-        cancel.setAttribute("aria-label", "Lukk");
+        cancel.title = "Close";
+        cancel.setAttribute("aria-label", "Close");
         cancel.addEventListener("click", () => { el.style.display = "none"; });
         const msg = document.createElement("span");
         msg.className = "at-admin-msg";
@@ -600,7 +628,7 @@ export class Visual implements IVisual {
                 this.adminUnlocked = true;
                 void this.testConnection();
             } else {
-                msg.textContent = "Feil passord.";
+                msg.textContent = "Wrong password.";
                 pw.select();
             }
         });
@@ -639,12 +667,12 @@ export class Visual implements IVisual {
         const head = document.createElement("div");
         head.className = "at-diag-head";
         const title = document.createElement("strong");
-        title.textContent = result ? (result.ok ? "Tilkoblingstest: OK" : "Tilkoblingstest: feilet") : "Tester tilkoblingen…";
+        title.textContent = result ? (result.ok ? "Connection test: OK" : "Connection test: failed") : "Testing the connection…";
         const close = document.createElement("button");
         close.className = "at-diag-close";
         close.textContent = "✕";
-        close.title = "Lukk";
-        close.setAttribute("aria-label", "Lukk tilkoblingstest");
+        close.title = "Close";
+        close.setAttribute("aria-label", "Close connection test");
         close.addEventListener("click", () => { el.style.display = "none"; });
         head.append(title, close);
         el.appendChild(head);
@@ -674,14 +702,14 @@ export class Visual implements IVisual {
         this.conflicts.clear();
         for (const c of conflicts) {
             const when = c.modifiedAt ? dateTimeText(new Date(c.modifiedAt)) : "";
-            const now = [c.category ?? "(ingen kategori)", c.comment ? `«${c.comment}»` : ""].filter(Boolean).join(" – ");
+            const now = [c.category ?? "(no category)", c.comment ? `«${c.comment}»` : ""].filter(Boolean).join(" – ");
             this.conflicts.set(rowId(c.keys),
-                `Endret av ${c.modifiedBy ?? "en annen"}${when ? " " + when : ""}. Nå lagret: ${c.category === null && !c.comment ? "(tom)" : now}. `
-                + "Lagre igjen for å overskrive.");
+                `Changed by ${c.modifiedBy ?? "someone else"}${when ? " " + when : ""}. Now saved: ${c.category === null && !c.comment ? "(empty)" : now}. `
+                + "Save again to overwrite.");
         }
         const who = Array.from(new Set(conflicts.map(c => c.modifiedBy).filter(Boolean))).join(", ");
-        this.setStatus(`Ikke lagret: ${conflicts.length} rad(er) er endret av ${who || "en annen"}. `
-            + "De er merket røde; sjekk dem og lagre igjen for å overskrive.", true);
+        this.setStatus(`Not saved: ${conflicts.length} row(s) were changed by ${who || "someone else"}. `
+            + "They are marked red; check them and save again to overwrite.", true);
     }
 
     /** Exports the rows currently shown (search/filter/sort applied), including unsaved edits. */
@@ -691,14 +719,14 @@ export class Visual implements IVisual {
         const t = this.settings.tableCard;
         const rows = this.table.visibleRows();
         const wb = buildWorkbook({
-            sheetName: t.title.value || this.settings.writeBackCard.context.value || "Vurderinger",
+            sheetName: t.title.value || this.settings.writeBackCard.context.value || "Assessments",
             columns: this.columns.map((c, i) => ({ header: c.header, format: this.formats[i] })),
-            categoryHeader: t.categoryHeader.value || "Kategori",
-            commentHeader: t.commentHeader.value || "Kommentar",
+            categoryHeader: t.categoryHeader.value || "Category",
+            commentHeader: t.commentHeader.value || "Comment",
             categories: parseCategories(t.categories.value),
             colorCategories: t.colorCategories.value,
             showCategory: t.showCategory.value,
-            previousHeader: model.rows.some(r => r.previous) ? "Forrige kommentar" : undefined,
+            previousHeader: model.rows.some(r => r.previous) ? "Previous comment" : undefined,
             rows: rows.map(r => ({
                 values: r.raw ?? r.cells,
                 category: model.category(r.id),
@@ -707,16 +735,16 @@ export class Visual implements IVisual {
                 dirty: model.isDirty(r.id)
             }))
         });
-        const base = (this.settings.writeBackCard.context.value.trim() || "Vurderinger").replace(/[\\/:*?"<>|]+/g, "_");
+        const base = (this.settings.writeBackCard.context.value.trim() || "Assessments").replace(/[\\/:*?"<>|]+/g, "_");
         const fileName = `${base}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-        const note = model.changeCount > 0 ? " Filen inneholder ulagrede endringer (gule)." : "";
+        const note = model.changeCount > 0 ? " The file contains unsaved changes (yellow)." : "";
 
         try {
             const status = await this.host.downloadService.exportStatus();
             if (status === powerbi.PrivilegeStatus.Allowed) {
-                const ok = await this.host.downloadService.exportVisualsContent(workbookBase64(wb), fileName, "xlsx", "Vurderinger");
+                const ok = await this.host.downloadService.exportVisualsContent(workbookBase64(wb), fileName, "xlsx", "Assessments");
                 if (ok) {
-                    this.setStatus(`Eksportert ${rows.length} rader til ${fileName}.${note}`);
+                    this.setStatus(`Exported ${rows.length} rows to ${fileName}.${note}`);
                     return;
                 }
             }
@@ -734,11 +762,11 @@ export class Visual implements IVisual {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
         a.download = fileName;
-        a.textContent = `Last ned ${fileName}`;
+        a.textContent = `Download ${fileName}`;
         a.className = "at-link";
-        a.addEventListener("click", () => setTimeout(() => this.setStatus(`Lastet ned ${fileName}.${note}`), 0));
-        this.statusEl.append("Power BI-eksport er ikke tilgjengelig her: ", a);
-        this.statusEl.title = "Høyreklikk og velg «Lagre lenke som…» hvis klikk ikke laster ned filen.";
+        a.addEventListener("click", () => setTimeout(() => this.setStatus(`Downloaded ${fileName}.${note}`), 0));
+        this.statusEl.append("Power BI export is not available here: ", a);
+        this.statusEl.title = "Right-click and choose «Save link as…» if clicking does not download the file.";
     }
 
     // ── UI ──────────────────────────────────────────────────────────────────
@@ -806,7 +834,7 @@ export class Visual implements IVisual {
             el.style.display = "";
             const hint = document.createElement("div");
             hint.className = "at-history-hint";
-            hint.textContent = "Klikk på en kunde for å se kommentarhistorikken.";
+            hint.textContent = "Click a customer to see the comment history.";
             el.appendChild(hint);
             return;
         }
@@ -819,19 +847,19 @@ export class Visual implements IVisual {
         const head = document.createElement("div");
         head.className = "at-history-head";
         const title = document.createElement("strong");
-        title.textContent = "Kommentarhistorikk";
+        title.textContent = "Comment history";
         const who = document.createElement("span");
         who.className = "at-history-row";
         who.textContent = row.label;
         const order = document.createElement("span");
         order.className = "at-history-order";
-        order.textContent = "Eldst → nyest";
+        order.textContent = "Oldest → newest";
         const close = document.createElement("button");
         close.type = "button";
         close.className = "at-diag-close";
         close.textContent = "✕";
-        close.title = "Lukk historikk";
-        close.setAttribute("aria-label", "Lukk historikk");
+        close.title = "Close history";
+        close.setAttribute("aria-label", "Close history");
         close.addEventListener("click", () => this.toggleHistory(null));
         head.append(title, who, order, close);
         el.appendChild(head);
@@ -839,7 +867,7 @@ export class Visual implements IVisual {
         if (entries.length === 0) {
             const empty = document.createElement("div");
             empty.className = "at-history-empty";
-            empty.textContent = "Ingen lagrede kommentarer for denne raden.";
+            empty.textContent = "No saved comments for this row.";
             el.appendChild(empty);
             return;
         }
@@ -864,8 +892,14 @@ export class Visual implements IVisual {
             const d = document.createElement("span");
             d.className = "at-history-date";
             d.textContent = ` · ${String(e.snapshotDate.getDate()).padStart(2, "0")}.${String(e.snapshotDate.getMonth() + 1).padStart(2, "0")}`;
-            d.title = `Rapportdato ${keyText(e.snapshotDate).split("-").reverse().join(".")}`;
+            d.title = `Report date ${keyText(e.snapshotDate).split("-").reverse().join(".")}`;
             month.appendChild(d);
+        }
+        if (e.latest) {
+            const tag = document.createElement("span");
+            tag.className = "at-history-tag";
+            tag.textContent = "Last";
+            month.appendChild(tag);
         }
         const meta = document.createElement("div");
         meta.className = "at-history-meta";
@@ -876,12 +910,6 @@ export class Visual implements IVisual {
         byName.textContent = e.by ?? "";
         byName.title = e.by ?? "";
         by.appendChild(byName);
-        if (e.latest) {
-            const tag = document.createElement("span");
-            tag.className = "at-history-tag";
-            tag.textContent = "Siste";
-            by.appendChild(tag);
-        }
         li.append(dot, month, meta, by);
 
         const chips = document.createElement("div");
@@ -945,7 +973,7 @@ export class Visual implements IVisual {
             this.filterEl.replaceChildren(...values.map(v => {
                 const o = document.createElement("option");
                 o.value = v;
-                o.textContent = v === FILTER_ALL ? "Alle kategorier" : v === FILTER_NONE ? "Uten kategori" : v;
+                o.textContent = v === FILTER_ALL ? "All categories" : v === FILTER_NONE ? "No category" : v;
                 return o;
             }));
             this.filterEl.value = values.includes(current) ? current : FILTER_ALL;
@@ -961,7 +989,7 @@ export class Visual implements IVisual {
         if (!this.statusEl.textContent || this.statusEl.dataset.auto) {
             const hidden = this.model?.hiddenChangeCount ?? 0;
             this.statusEl.textContent = changes === 0 ? ""
-                : `${changes} ulagret endring${changes === 1 ? "" : "er"}` + (hidden ? ` (${hidden} i rader som er filtrert bort)` : "");
+                : `${changes} unsaved change${changes === 1 ? "" : "s"}` + (hidden ? ` (${hidden} in rows filtered out)` : "");
             this.statusEl.dataset.auto = "1";
             this.statusEl.classList.remove("error");
         }

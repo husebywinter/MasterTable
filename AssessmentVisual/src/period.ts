@@ -9,8 +9,8 @@
 
 import { parseIsoDateTime } from "./format";
 
-const MONTHS = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"];
-const SHORT = ["Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Des"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Date value from Power BI (Date, ISO text or yyyy-mm-dd) -> Date at local midnight, or null. */
 export function toDate(v: unknown): Date | null {
@@ -32,15 +32,15 @@ export function monthKey(d: Date): number {
     return d.getFullYear() * 100 + d.getMonth() + 1;
 }
 
-/** "november 2026" */
+/** "November 2026" */
 export function monthName(key: number): string {
     return `${MONTHS[(key % 100) - 1]} ${Math.floor(key / 100)}`;
 }
 
-/** "Status per 30.11.2026 · november 2026" */
+/** "Status as of 30.11.2026 · November 2026" */
 export function statusText(d: Date): string {
     const dd = String(d.getDate()).padStart(2, "0"), mm = String(d.getMonth() + 1).padStart(2, "0");
-    return `Status per ${dd}.${mm}.${d.getFullYear()} · ${monthName(monthKey(d))}`;
+    return `Status as of ${dd}.${mm}.${d.getFullYear()} · ${monthName(monthKey(d))}`;
 }
 
 export interface Previous {
@@ -51,8 +51,8 @@ export interface Previous {
 
 /**
  * The Forrige kommentar measure returns the comment, optionally prefixed with
- * its month: "202610|Venter på endringsordre". The prefix is shown as "Okt"
- * and is not part of the text that "Bruk" copies.
+ * its month: "202610|Venter på endringsordre". The prefix is shown as "Oct"
+ * and is not part of the text that "Use" copies.
  */
 export function parsePrevious(v: unknown): Previous | null {
     if (v === null || v === undefined) return null;
@@ -63,9 +63,9 @@ export function parsePrevious(v: unknown): Previous | null {
     return { text, month: m ? Number(m[1]) : null };
 }
 
-/** Placeholder for an empty comment field: "Okt: …", "Okt 2025: …" (other year) or "Sist: …". */
+/** Placeholder for an empty comment field: "Oct: …", "Oct 2025: …" (other year) or "Last: …". */
 export function previousLabel(p: Previous, statusMonth: number | null): string {
-    if (p.month === null || (p.month % 100) < 1 || (p.month % 100) > 12) return `Sist: ${p.text}`;
+    if (p.month === null || (p.month % 100) < 1 || (p.month % 100) > 12) return `Last: ${p.text}`;
     const short = SHORT[(p.month % 100) - 1];
     const sameYear = statusMonth !== null && Math.floor(statusMonth / 100) === Math.floor(p.month / 100);
     return `${sameYear ? short : `${short} ${Math.floor(p.month / 100)}`}: ${p.text}`;

@@ -56,7 +56,7 @@ export function shortMonth(key: number): string {
     return `${SHORT[(key % 100) - 1]} ${String(Math.floor(key / 100) % 100).padStart(2, "0")}`;
 }
 
-const SHORT = ["Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Des"];
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Oldest to newest, at most `max` (the newest). Months without month key or content are skipped. */
 export function parseHistory(v: unknown, max = 12): HistoryEntry[] {

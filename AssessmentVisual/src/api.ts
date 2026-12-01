@@ -21,15 +21,15 @@ const TIMEOUT_MS = 30000;
 
 /** Returns an error message, or null when the endpoint can be called. */
 export function validateEndpoint(endpoint: string): string | null {
-    if (!endpoint) return "Sett Function URL under Format › Write-back.";
+    if (!endpoint) return "Set Function URL under Format › Write-back.";
     let url: URL;
     try {
         url = new URL(endpoint);
     } catch {
-        return "Function URL er ikke en gyldig URL.";
+        return "Function URL is not a valid URL.";
     }
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    if (url.protocol !== "https:" && !local) return "Function URL må bruke https.";
+    if (url.protocol !== "https:" && !local) return "Function URL must use https.";
     return null;
 }
 
@@ -57,10 +57,10 @@ export async function saveAssessments(endpoint: string, functionKey: string, pay
             signal: controller.signal
         });
     } catch (err) {
-        if (controller.signal.aborted) throw new NetworkError("Lagringen fikk tidsavbrudd. Lagre på nytt for å prøve igjen.");
+        if (controller.signal.aborted) throw new NetworkError("The save timed out. Save again to retry.");
         // fetch rejects without detail on CORS, DNS and WebAccess-privilege failures; the connection test narrows it down
         const reason = err instanceof Error ? ` [${err.name}: ${err.message}]` : "";
-        throw new NetworkError(`Fikk ikke kontakt med Function App${reason}. Rapporteier kan kjøre tilkoblingstesten (puls-knappen, slås på under Format › Verktøylinje).`);
+        throw new NetworkError(`Could not reach the Function App${reason}. The report owner can run the connection test (pulse button, turned on under Format › Toolbar).`);
     } finally {
         clearTimeout(timer);
     }
@@ -81,8 +81,8 @@ export async function saveAssessments(endpoint: string, functionKey: string, pay
             savedAt: body.savedAt ?? new Date().toISOString()
         };
     }
-    if (res.status === 401 || res.status === 403) throw new Error(`Ingen tilgang (${res.status}). Sjekk function key.`);
-    if (res.status === 404 && !body.error) throw new Error("Fant ikke API-et (404). Sjekk Function URL og at saveAssessment er deployet.");
-    if (res.status >= 500 && !body.error) throw new NetworkError(`Serverfeil (HTTP ${res.status}). Lagre på nytt for å prøve igjen.`);
-    throw new Error(body.error || `Lagring feilet med HTTP ${res.status}.`);
+    if (res.status === 401 || res.status === 403) throw new Error(`Access denied (${res.status}). Check the function key.`);
+    if (res.status === 404 && !body.error) throw new Error("API not found (404). Check the Function URL and that the function is deployed.");
+    if (res.status >= 500 && !body.error) throw new NetworkError(`Server error (HTTP ${res.status}). Save again to retry.`);
+    throw new Error(body.error || `Save failed with HTTP ${res.status}.`);
 }

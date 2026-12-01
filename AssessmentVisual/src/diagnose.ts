@@ -78,7 +78,7 @@ interface NetTest {
  * resolves the SQL server and whether TCP 1433 answers.
  */
 async function databaseStep(api: URL, deps: DiagDeps, timeout: number, steps: DiagStep[]): Promise<DiagResult> {
-    const name = "Funksjon → database";
+    const name = "Function → database";
     const testUrl = new URL("/api/assessment/nettest", api.origin);
     const code = api.searchParams.get("code");
     if (code) testUrl.searchParams.set("code", code);
@@ -86,20 +86,20 @@ async function databaseStep(api: URL, deps: DiagDeps, timeout: number, steps: Di
     try {
         const res = await withTimeout(timeout, signal => deps.fetch(testUrl.toString(), { method: "GET", cache: "no-store", signal }));
         if (res.status === 404) {
-            steps.push({ name, status: "skip", detail: "Nettverkstesten finnes ikke i funksjonen. Deploy den nyeste MasterTable-function.zip for å teste veien til databasen." });
-            return { steps, ok: true, conclusion: "Tilkoblingen til funksjonen virker. Veien videre til databasen kunne ikke testes (gammel funksjonspakke)." };
+            steps.push({ name, status: "skip", detail: "The network test is missing in the function. Deploy the latest MasterTable-function.zip to test the path to the database." });
+            return { steps, ok: true, conclusion: "The connection to the function works. The path on to the database could not be tested (old function package)." };
         }
         body = JSON.parse(await res.text()) as NetTest;
     } catch (err) {
-        steps.push({ name, status: "skip", detail: `Fikk ikke kjørt nettverkstesten (${errorText(err)}).` });
-        return { steps, ok: true, conclusion: "Tilkoblingen til funksjonen virker. Veien videre til databasen kunne ikke testes." };
+        steps.push({ name, status: "skip", detail: `Could not run the network test (${errorText(err)}).` });
+        return { steps, ok: true, conclusion: "The connection to the function works. The path on to the database could not be tested." };
     }
 
     const ip = body.dns?.addresses?.[0];
     const tcp = body.tcp1433;
     const parts = [
-        ip ? `${body.sqlServer} → ${ip} (${body.dns.private ? "privat" : "offentlig"} adresse)` : `DNS: ${body.dns?.error ?? "ingen adresse"}`,
-        tcp ? (tcp.open ? `port 1433 åpen (${tcp.ms} ms)` : `port 1433 svarer ikke (${tcp.error})`) : ""
+        ip ? `${body.sqlServer} → ${ip} (${body.dns.private ? "private" : "public"} address)` : `DNS: ${body.dns?.error ?? "no address"}`,
+        tcp ? (tcp.open ? `port 1433 open (${tcp.ms} ms)` : `port 1433 not answering (${tcp.error})`) : ""
     ].filter(Boolean);
     const ok = !!ip && body.dns.private === true && tcp?.open === true;
     steps.push({ name, status: ok ? "ok" : "fail", detail: parts.join(", ") + "." });
@@ -107,8 +107,8 @@ async function databaseStep(api: URL, deps: DiagDeps, timeout: number, steps: Di
         steps,
         ok,
         conclusion: ok
-            ? "Hele veien virker: visual → funksjon → database. Feiler lagring fortsatt, er det innlogging eller rettigheter i databasen (se loggen i Function App-en)."
-            : (body.conclusion ?? "Funksjonen når ikke databasen. Send denne testen til IT.")
+            ? "The whole path works: visual → function → database. If saving still fails, it is sign-in or permissions in the database (see the Function App log)."
+            : (body.conclusion ?? "The function cannot reach the database. Send this test to IT.")
     };
 }
 
@@ -120,19 +120,19 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
     // 1. Settings
     const endpointError = validateEndpoint(endpoint);
     if (endpointError) {
-        steps.push({ name: "Innstillinger", status: "fail", detail: endpointError });
-        return done("Rett Function URL under Format › Write-back.");
+        steps.push({ name: "Settings", status: "fail", detail: endpointError });
+        return done("Fix the Function URL under Format › Write-back.");
     }
     const url = buildUrl(endpoint, functionKey);
     const parsed = new URL(url);
     const hasKey = !!parsed.searchParams.get("code");
     const pathOk = /\/api\/(assessment|driftoppdrag)\/save\/?$/i.test(parsed.pathname);
     steps.push({
-        name: "Innstillinger",
+        name: "Settings",
         status: pathOk && hasKey ? "ok" : "warn",
-        detail: `Kaller ${maskUrl(url)}`
-            + (pathOk ? "" : ". Adressen slutter ikke på /api/assessment/save eller /api/driftoppdrag/save.")
-            + (hasKey ? "" : ". Function key mangler (ingen ?code= og tomt nøkkelfelt).")
+        detail: `Calling ${maskUrl(url)}`
+            + (pathOk ? "" : ". The address does not end with /api/assessment/save or /api/driftoppdrag/save.")
+            + (hasKey ? "" : ". Function key missing (no ?code= and an empty key field).")
     });
 
     // 2. Web access privilege
@@ -143,14 +143,14 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
         access = "Unknown";
     }
     const accessText: Record<WebAccessStatus, string> = {
-        Allowed: "Power BI tillater visualen å kalle denne adressen.",
-        NotDeclared: "Adressen står ikke i visualens liste over tillatte domener (capabilities.json › WebAccess). Visualen må bygges på nytt med adressen.",
-        NotSupported: "Web-tilgang støttes ikke i dette miljøet.",
-        DisabledByAdmin: "Power BI-admin har sperret web-tilgang for visualer (tenant-innstilling).",
-        Unknown: "Power BI oppgir ikke status her. Testen fortsetter."
+        Allowed: "Power BI allows the visual to call this address.",
+        NotDeclared: "The address is not in the visual's list of allowed domains (capabilities.json › WebAccess). The visual must be rebuilt with the address.",
+        NotSupported: "Web access is not supported in this environment.",
+        DisabledByAdmin: "A Power BI admin has blocked web access for visuals (tenant setting).",
+        Unknown: "Power BI does not report a status here. The test continues."
     };
     steps.push({
-        name: "Web-tilgang i Power BI",
+        name: "Web access in Power BI",
         status: access === "Allowed" ? "ok" : access === "Unknown" ? "skip" : "fail",
         detail: accessText[access]
     });
@@ -163,21 +163,21 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
     try {
         await withTimeout(timeout, signal => deps.fetch(`${parsed.origin}/`, { mode: "no-cors", cache: "no-store", signal }));
         reachable = true;
-        steps.push({ name: "Nettverk", status: "ok", detail: `Nettleseren når ${parsed.host}.` });
+        steps.push({ name: "Network", status: "ok", detail: `The browser reaches ${parsed.host}.` });
     } catch (err) {
         const timedOut = err instanceof Error && err.name === "AbortError";
         steps.push({
-            name: "Nettverk",
+            name: "Network",
             status: "fail",
             detail: timedOut
-                ? `Ingen svar fra ${parsed.host} på ${timeout / 1000} sekunder (${errorText(err)}).`
-                : `Nettleseren når ikke ${parsed.host} (${errorText(err)}).`
+                ? `No answer from ${parsed.host} in ${timeout / 1000} seconds (${errorText(err)}).`
+                : `The browser cannot reach ${parsed.host} (${errorText(err)}).`
         });
     }
     if (!reachable) {
-        return done("Kallet stoppes før det når funksjonen. Mulige årsaker: ikke på bedriftsnettet/VPN, brannmur, "
-            + "eller at nettleseren blokkerer kall fra Power BI til en privat adresse (lokalt nettverk). "
-            + "Åpne adressen i en egen fane: virker den der, er det nettleserens sperre for lokalt nettverk.");
+        return done("The call is stopped before it reaches the function. Possible causes: not on the corporate network/VPN, a firewall, "
+            + "or the browser blocking calls from Power BI to a private address (local network). "
+            + "Open the address in a separate tab: if it works there, it is the browser's local network block.");
     }
 
     // 4. API call (real CORS POST, empty body: validation fails before the database is touched)
@@ -191,25 +191,25 @@ export async function diagnose(endpoint: string, functionKey: string, deps: Diag
         }));
         const text = await res.text().catch(() => "");
         if (res.status === 400 && /batchId/i.test(text)) {
-            steps.push({ name: "Funksjon og nøkkel", status: "ok", detail: "Funksjonen svarer, og nøkkelen er gyldig (HTTP 400 på testkall, som forventet)." });
+            steps.push({ name: "Function and key", status: "ok", detail: "The function answers and the key is valid (HTTP 400 on the test call, as expected)." });
             return databaseStep(parsed, deps, timeout, steps);
         }
         const byStatus: Record<number, string> = {
-            401: "Feil eller manglende function key (HTTP 401). Kopier nøkkelen på nytt via «Get function URL».",
-            403: "Avvist (HTTP 403): nettverkssperre (Access restrictions) eller feil nøkkel.",
-            404: "Fant ikke funksjonen (HTTP 404). Sjekk at URL-en slutter på /api/assessment/save (eller /api/driftoppdrag/save) og at den nyeste funksjonspakken er deployet."
+            401: "Wrong or missing function key (HTTP 401). Copy the key again via «Get function URL».",
+            403: "Rejected (HTTP 403): network restriction (Access restrictions) or wrong key.",
+            404: "Function not found (HTTP 404). Check that the URL ends with /api/assessment/save (or /api/driftoppdrag/save) and that the latest function package is deployed."
         };
-        const detail = byStatus[res.status] ?? `Uventet svar: HTTP ${res.status}${text ? ` – ${text.slice(0, 200)}` : ""}`;
-        steps.push({ name: "Funksjon og nøkkel", status: "fail", detail });
+        const detail = byStatus[res.status] ?? `Unexpected answer: HTTP ${res.status}${text ? ` – ${text.slice(0, 200)}` : ""}`;
+        steps.push({ name: "Function and key", status: "fail", detail });
         return done(detail);
     } catch (err) {
         steps.push({
-            name: "Funksjon og nøkkel",
+            name: "Function and key",
             status: "fail",
-            detail: `Kallet ble stoppet av nettleseren (${errorText(err)}).`
+            detail: `The browser stopped the call (${errorText(err)}).`
         });
-        return done("Nettverket virker, men nettleseren stopper selve kallet. Det er nesten alltid CORS: legg til * under "
-            + "Function App › API › CORS. Står * der allerede, kan det være nettleserens sperre for lokalt nettverk; "
-            + "trykk F12 › Console for detaljer.");
+        return done("The network works, but the browser stops the call itself. It is almost always CORS: add * under "
+            + "Function App › API › CORS. If * is already there, it may be the browser's local network block; "
+            + "press F12 › Console for details.");
     }
 }

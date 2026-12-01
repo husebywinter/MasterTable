@@ -35,15 +35,15 @@ assert.equal(maskUrl(`${URL_}?code=${KEY}`), `${URL_}?code=abcd…==`);
 // network failure (no-cors rejects)
 {
     const r = await diagnose(URL_, KEY, { fetch: async () => { throw typeError(); }, webAccess: allowed });
-    assert.equal(r.steps.find(s => s.name === "Nettverk").status, "fail");
-    assert.match(r.conclusion, /lokalt nettverk/);
+    assert.equal(r.steps.find(s => s.name === "Network").status, "fail");
+    assert.match(r.conclusion, /local network/);
 }
 
 // timeout on no-cors
 {
     const hang = (u, i) => new Promise((_, rej) => i.signal.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))));
     const r = await diagnose(URL_, KEY, { fetch: hang, webAccess: allowed, timeoutMs: 20 });
-    assert.match(r.steps.find(s => s.name === "Nettverk").detail, /Ingen svar/);
+    assert.match(r.steps.find(s => s.name === "Network").detail, /No answer/);
 }
 
 // reachable but CORS blocks the POST
@@ -87,7 +87,7 @@ const okApi = (nettest, seen) => async (u, i) => {
     const r = await diagnose(URL_, KEY, { fetch: okApi({ sqlServer: "sql-x.database.windows.net", dns: { addresses: ["51.12.46.33"], private: false }, tcp1433: { open: true, ms: 30 }, conclusion: "IT: DNS" }, seen), webAccess: allowed });
     assert.equal(r.ok, false);
     assert.equal(r.steps.at(-1).status, "fail");
-    assert.match(r.steps.at(-1).detail, /offentlig/);
+    assert.match(r.steps.at(-1).detail, /public/);
     assert.equal(r.conclusion, "IT: DNS");
     assert.equal(new URL(seen[0]).pathname, "/api/assessment/nettest");
     assert.equal(new URL(seen[0]).searchParams.get("code"), KEY);
@@ -96,13 +96,13 @@ const okApi = (nettest, seen) => async (u, i) => {
 {
     const r = await diagnose(URL_, KEY, { fetch: okApi({ sqlServer: "s", dns: { addresses: ["10.1.2.3"], private: true }, tcp1433: { open: false, error: "timeout after 5000 ms", ms: 5000 }, conclusion: "IT: 1433" }), webAccess: allowed });
     assert.equal(r.ok, false);
-    assert.match(r.steps.at(-1).detail, /svarer ikke/);
+    assert.match(r.steps.at(-1).detail, /not answering/);
 }
 // database step: everything open
 {
     const r = await diagnose(URL_, KEY, { fetch: okApi({ sqlServer: "s", dns: { addresses: ["10.1.2.3"], private: true }, tcp1433: { open: true, ms: 12 } }), webAccess: allowed });
     assert.equal(r.ok, true);
-    assert.match(r.conclusion, /Hele veien virker/);
+    assert.match(r.conclusion, /whole path works/);
 }
 
 // driftoppdrag endpoint is a valid path

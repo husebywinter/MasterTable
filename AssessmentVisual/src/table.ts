@@ -167,7 +167,7 @@ export class TableView {
             const th = document.createElement("th");
             th.className = cls;
             th.textContent = text;
-            th.title = "Sorter";
+            th.title = "Sort";
             if (this.sort?.col === key) th.classList.add(this.sort.dir === 1 ? "sort-asc" : "sort-desc");
             th.addEventListener("click", () => {
                 // Numbers: highest first on the first click; text: A-Z first; the third click clears
@@ -180,8 +180,8 @@ export class TableView {
             tr.appendChild(th);
         };
         opts.columns.forEach((c, i) => add(c.header, i, c.numeric ? "h-num" : "h-text", c.numeric ? -1 : 1));
-        if (opts.showCategory) add(opts.categoryHeader || "Kategori", "category", "h-category");
-        add(opts.commentHeader || "Kommentar", "comment", "h-comment");
+        if (opts.showCategory) add(opts.categoryHeader || "Category", "category", "h-category");
+        add(opts.commentHeader || "Comment", "comment", "h-comment");
     }
 
     /** Rows after search, filters and sorting - what the user sees (also used by the export). */
@@ -227,8 +227,8 @@ export class TableView {
 
         const total = this.model.rows.length;
         const parts: string[] = [];
-        parts.push(rows.length === total ? `${total} rader` : `${rows.length} av ${total} rader`);
-        if (rows.length > MAX_RENDERED) parts.push(`viser de første ${MAX_RENDERED} – filtrer for å se resten`);
+        parts.push(rows.length === total ? `${total} rows` : `${rows.length} of ${total} rows`);
+        if (rows.length > MAX_RENDERED) parts.push(`showing the first ${MAX_RENDERED} – filter to see the rest`);
         this.footer.textContent = parts.join(" · ");
     }
 
@@ -249,7 +249,7 @@ export class TableView {
             catTd.className = "c-category";
             const select = document.createElement("select");
             select.dataset.field = "category";
-            select.setAttribute("aria-label", opts.categoryHeader || "Kategori");
+            select.setAttribute("aria-label", opts.categoryHeader || "Category");
             select.addEventListener("change", () => {
                 this.cb.onCategory(r.id, select.value || null);
             });
@@ -263,7 +263,7 @@ export class TableView {
         input.maxLength = 2000;
         input.dataset.field = "comment";
         input.placeholder = "–";
-        input.setAttribute("aria-label", opts.commentHeader || "Kommentar");
+        input.setAttribute("aria-label", opts.commentHeader || "Comment");
         input.addEventListener("input", () => this.cb.onComment(r.id, input.value));
         const wrap = document.createElement("div");
         wrap.className = "at-cmt";
@@ -272,8 +272,8 @@ export class TableView {
             const use = document.createElement("button");
             use.type = "button";
             use.className = "at-use";
-            use.textContent = "Bruk";
-            use.title = "Ta med forrige kommentar (Ctrl+Enter i feltet)";
+            use.textContent = "Use";
+            use.title = "Copy the previous comment (Ctrl+Enter in the field)";
             use.addEventListener("click", () => {
                 this.usePrevious(r.id, input);
                 input.focus();
@@ -313,7 +313,7 @@ export class TableView {
         tr.classList.toggle("conflict", !!conflict);
         tr.classList.toggle("selected", id === this.selectedId);
         tr.classList.toggle("clickable", !!opts.clickable);
-        tr.title = conflict ?? (dirty ? "Ulagret endring (Esc i feltet angrer raden)" : "");
+        tr.title = conflict ?? (dirty ? "Unsaved change (Esc in the field reverts the row)" : "");
     }
 
     private decorateCategory(select: HTMLSelectElement, cat: string | null): void {
@@ -325,7 +325,7 @@ export class TableView {
             select.replaceChildren(...options.map(v => {
                 const o = document.createElement("option");
                 o.value = v;
-                o.textContent = v === "" ? "–" : opts.categories.includes(v) ? v : `${v} (utgått)`;
+                o.textContent = v === "" ? "–" : opts.categories.includes(v) ? v : `${v} (retired)`;
                 return o;
             }));
         }

@@ -3,62 +3,62 @@
         {
             "name": "key",
             "kind": "Grouping",
-            "displayName": "Radnøkkel",
-            "description": "1-3 felt som identifiserer raden, f.eks. Kundenummer. Med Statusdato legges måneden til automatisk (da maks 2 felt)."
+            "displayName": "Row key",
+            "description": "1-3 fields that identify the row, e.g. customer number. With Status date the month is added automatically (then max 2 fields)."
         },
         {
             "name": "details",
             "kind": "Grouping",
-            "displayName": "Infokolonner",
-            "description": "Valgfritt. Tekstkolonner som vises, men ikke er del av nøkkelen, f.eks. Prosjektnavn."
+            "displayName": "Info columns",
+            "description": "Optional. Text columns that are shown but are not part of the key, e.g. project name."
         },
         {
             "name": "values",
             "kind": "Measure",
-            "displayName": "Verdier",
-            "description": "Valgfritt. Mål som vises som skrivebeskyttede kolonner."
+            "displayName": "Values",
+            "description": "Optional. Measures shown as read-only columns."
         },
         {
             "name": "category",
             "kind": "Measure",
-            "displayName": "Kategori (lagret)",
-            "description": "Lagret kategori, f.eks. MAX(vw_Assessment[Category])"
+            "displayName": "Category (saved)",
+            "description": "Saved category, e.g. MAX(vw_Assessment[Category])"
         },
         {
             "name": "comment",
             "kind": "Measure",
-            "displayName": "Kommentar (lagret)",
-            "description": "Lagret kommentar, f.eks. MAX(vw_Assessment[Comment])"
+            "displayName": "Comment (saved)",
+            "description": "Saved comment, e.g. MAX(vw_Assessment[Comment])"
         },
         {
             "name": "snapshot",
             "kind": "Measure",
-            "displayName": "Snapshot-beløp",
-            "description": "Valgfritt. Beløpet som lagres sammen med kommentaren (det brukeren så da raden ble lagret), f.eks. [WIP]. Brukes mot /api/driftoppdrag/save."
+            "displayName": "Snapshot amount",
+            "description": "Optional. The amount saved with the comment (what the user saw when saving), e.g. [WIP]. Used with /api/driftoppdrag/save."
         },
         {
             "name": "statusDate",
             "kind": "Measure",
-            "displayName": "Statusdato",
-            "description": "Valgfritt. Datoen rapporten viser, f.eks. [MaxDate]. Kommentarer lagres på måneden (YYYYMM) til denne datoen, så Radnøkkel trenger bare kunden."
+            "displayName": "Status date",
+            "description": "Optional. The date the report shows, e.g. [MaxDate]. Comments are saved on the month (YYYYMM) of this date, so Row key only needs the customer."
         },
         {
             "name": "previousComment",
             "kind": "Measure",
-            "displayName": "Forrige kommentar",
-            "description": "Valgfritt. Siste tidligere kommentar, vist i grått i tomme felt. Kan starte med måned: \"202610|tekst\"."
+            "displayName": "Previous comment",
+            "description": "Optional. Latest earlier comment, shown in grey in empty fields. May start with the month: \"202610|text\"."
         },
         {
             "name": "history",
             "kind": "Measure",
-            "displayName": "Historikk",
-            "description": "Valgfritt. Kundens kommentarer per måned, fra målet [Historikk] (se DriftOppdrag_DAX.txt). Vises som tidslinje når du klikker på en rad (slås på under Format › Historikk)."
+            "displayName": "History",
+            "description": "Optional. The customer's comments per month, from the [Historikk] measure (see DriftOppdrag_DAX.txt). Shown as a timeline when a row is clicked (Format › History)."
         },
         {
             "name": "user",
             "kind": "Measure",
-            "displayName": "Bruker",
-            "description": "Valgfritt. Innlogget bruker for revisjonssporet, f.eks. målet User = USERPRINCIPALNAME()"
+            "displayName": "User",
+            "description": "Optional. Signed-in user for the audit trail, e.g. the measure User = USERPRINCIPALNAME()"
         }
     ],
     "dataViewMappings": [
@@ -250,11 +250,11 @@
                         "enumeration": [
                             {
                                 "value": "desc",
-                                "displayName": "Høyest til lavest"
+                                "displayName": "Highest to lowest"
                             },
                             {
                                 "value": "asc",
-                                "displayName": "Lavest til høyest"
+                                "displayName": "Lowest to highest"
                             }
                         ]
                     }
