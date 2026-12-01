@@ -125,19 +125,19 @@ class TableCard extends FormattingSettingsCard {
     ];
 }
 
-const toggle = (name: string, displayName: string, description?: string) =>
-    new formattingSettings.ToggleSwitch({ name, displayName, description, value: true });
+const toggle = (name: string, displayName: string, value: boolean, description?: string) =>
+    new formattingSettings.ToggleSwitch({ name, displayName, description, value });
 
 /** Which toolbar controls are shown. */
 class ToolbarCard extends FormattingSettingsCard {
-    showSave = toggle("showSave", "Lagre", "Ctrl+S lagrer også når knappen er skjult");
-    showDiscard = toggle("showDiscard", "Forkast");
-    showDownload = toggle("showDownload", "Eksporter til Excel");
-    showRefresh = toggle("showRefresh", "Hent oppdaterte data");
-    showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)");
-    showSearch = toggle("showSearch", "Søkefelt");
-    showStatusDate = toggle("showStatusDate", "Statusdato", "«Status per 30.11.2026 · november 2026». Lagring sperres fortsatt hvis datoen mangler.");
-    showOnlyChanged = toggle("showOnlyChanged", "Bare endrede");
+    showSave = toggle("showSave", "Lagre", true, "Ctrl+S lagrer også når knappen er skjult");
+    showDiscard = toggle("showDiscard", "Forkast", true);
+    showDownload = toggle("showDownload", "Eksporter til Excel", false);
+    showRefresh = toggle("showRefresh", "Hent oppdaterte data", true);
+    showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)", false, "Slå på for å kjøre tilkoblingstesten (passord admin)");
+    showSearch = toggle("showSearch", "Søkefelt", false);
+    showStatusDate = toggle("showStatusDate", "Statusdato", true, "«Status per 30.11.2026 · november 2026». Lagring sperres fortsatt hvis datoen mangler.");
+    showOnlyChanged = toggle("showOnlyChanged", "Bare endrede", false);
 
     name: string = "toolbar";
     displayName: string = "Verktøylinje";

@@ -1,6 +1,7 @@
 "use strict";
 
 import * as XLSX from "xlsx-js-style";
+import { hasTime } from "./format";
 
 export type RawValue = string | number | boolean | Date | null;
 
@@ -70,7 +71,7 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
     const rows = input.rows.map(r => {
         const cells: object[] = r.values.map((v, i) => {
             if (v === null || v === undefined || v === "") return { v: "", t: "s", s: { border } };
-            if (v instanceof Date) return { v, t: "d", s: { border, numFmt: "yyyy-mm-dd" } };
+            if (v instanceof Date) return { v, t: "d", s: { border, numFmt: hasTime(v) ? "dd.mm.yyyy hh:mm" : "yyyy-mm-dd" } };
             if (typeof v === "number") {
                 return { v, t: "n", s: { border, numFmt: excelNumFmt(input.columns[i]?.format, v), alignment: { horizontal: "right" } } };
             }

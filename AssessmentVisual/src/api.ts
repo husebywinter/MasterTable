@@ -60,7 +60,7 @@ export async function saveAssessments(endpoint: string, functionKey: string, pay
         if (controller.signal.aborted) throw new NetworkError("Lagringen fikk tidsavbrudd. Lagre på nytt for å prøve igjen.");
         // fetch rejects without detail on CORS, DNS and WebAccess-privilege failures; the connection test narrows it down
         const reason = err instanceof Error ? ` [${err.name}: ${err.message}]` : "";
-        throw new NetworkError(`Fikk ikke kontakt med Function App${reason}. Rapporteier kan kjøre tilkoblingstesten (puls-knappen).`);
+        throw new NetworkError(`Fikk ikke kontakt med Function App${reason}. Rapporteier kan kjøre tilkoblingstesten (puls-knappen, slås på under Format › Verktøylinje).`);
     } finally {
         clearTimeout(timer);
     }

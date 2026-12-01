@@ -18,15 +18,19 @@
 
 
 // ── 1. Statusdato  ->  feltet «Statusdato» i visualen ─────────────────────
+// ALLSELECTED () fjerner kunden på raden, men beholder slicere, sidefilter og
+// datofilter. Uten den blir [MaxDate] siste dato per kunde, og visualen kan
+// vise feil måned (f.eks. 30.11 når siste dato er 01.12).
 
-Statusdato = [MaxDate]
+Statusdato =
+CALCULATE ( [MaxDate], ALLSELECTED () )
 
 
 // ── 2. Kommentar for statusmåneden  ->  feltet «Kommentar (lagret)» ───────
 // Tomt hvis sidefilteret på Report mangler (hindrer at rapportene blandes).
 
 Kommentar =
-VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
 RETURN
     IF (
         HASONEVALUE ( vw_DriftOppdragComment[Report] ),
@@ -42,7 +46,7 @@ RETURN
 // Returnerer "YYYYMM|tekst"; visualen viser det som «Okt: tekst».
 
 Forrige kommentar =
-VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
 VAR kunde = TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
 VAR siste =
     CALCULATE ( MAX ( vw_DriftOppdragComment[MonthKey] ), vw_DriftOppdragComment[MonthKey] < m, kunde )
@@ -50,6 +54,36 @@ VAR tekst =
     CALCULATE ( MAX ( vw_DriftOppdragComment[Comment] ), vw_DriftOppdragComment[MonthKey] = siste, kunde )
 RETURN
     IF ( HASONEVALUE ( vw_DriftOppdragComment[Report] ) && NOT ISBLANK ( tekst ), siste & "|" & tekst )
+
+
+// ── 3b. Når og av hvem  ->  «Verdier» (valgfritt) ──────────────────────────
+// Tidspunkt og bruker for kundens kommentar i statusmåneden. Kolonnene i
+// viewet kan ikke brukes direkte (ingen relasjon), da blir det samme verdi
+// på alle rader. Visualen viser [Endret] som «01.12.2026 06:45» (norsk tid).
+
+Endret =
+VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
+RETURN
+    IF (
+        HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+        CALCULATE (
+            MAX ( vw_DriftOppdragComment[ModifiedAt] ),
+            vw_DriftOppdragComment[MonthKey] = m,
+            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+        )
+    )
+
+Endret av =
+VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
+RETURN
+    IF (
+        HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+        CALCULATE (
+            MAX ( vw_DriftOppdragComment[ModifiedBy] ),
+            vw_DriftOppdragComment[MonthKey] = m,
+            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+        )
+    )
 
 
 // ── 4. Innlogget bruker  ->  feltet «Bruker» (revisjonsspor) ──────────────
@@ -70,6 +104,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Radnøkkel           Kunde[Kundenummer]
 //   Infokolonner        Kundenavn
 //   Verdier             [WIP]                (per side: beløpsmålet)
+//                       [Endret], [Endret av] (valgfritt)
 //   Kommentar (lagret)  [Kommentar]
 //   Snapshot-beløp      [WIP]                (per side: beløpsmålet)
 //   Statusdato          [Statusdato]          (lagres også som SnapshotDate)

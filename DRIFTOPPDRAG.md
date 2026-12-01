@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.3.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
+Samme Function App og samme visual (Vurderingstabell **v1.3.1.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.3.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.3.1.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -44,10 +44,11 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Alle målene ligger også i [`AssessmentVisual/dist/DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt), klare til å kopiere.
   Bytt `Kunde[Kundenummer]` med kolonnen du bruker som radnøkkel, og `[MaxDate]` med målet for Status per dato.
   ```DAX
-  Statusdato = [MaxDate]
+  Statusdato =
+  CALCULATE ( [MaxDate], ALLSELECTED () )
 
   Kommentar =
-  VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+  VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
   RETURN
       CALCULATE (
           MAX ( vw_DriftOppdragComment[Comment] ),
@@ -56,7 +57,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
       )
 
   Forrige kommentar =
-  VAR m = YEAR ( [MaxDate] ) * 100 + MONTH ( [MaxDate] )
+  VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
   VAR kunde = TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
   VAR siste =
       CALCULATE ( MAX ( vw_DriftOppdragComment[MonthKey] ), vw_DriftOppdragComment[MonthKey] < m, kunde )
@@ -66,6 +67,10 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   Bruker = USERPRINCIPALNAME ()
   ```
+  `ALLSELECTED ()` i `Statusdato` gjør at alle rader får samme dato. Uten den blir `[MaxDate]` siste dato per kunde, og måneden kan bli feil.
+
+  Vil du vise når og av hvem kommentaren ble endret, ligger målene `Endret` og `Endret av` i DAX-fila. Legg dem i *Verdier*. Kolonnene `ModifiedAt`/`ModifiedBy` fra viewet kan ikke brukes direkte, for da blir det samme verdi på alle rader. Visualen viser tidspunktet som «01.12.2026 06:45».
+
   `Forrige kommentar` sender måneden foran teksten (`202610|Venter på …`). Visualen viser det som «Okt: Venter på …» og tar bare med teksten når brukeren klikker *Bruk*.
 
 - [ ] **6. Visualen på hver side**
@@ -90,7 +95,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   **Format › Tabell › Sorter etter:** velg verdikolonnen (f.eks. `WIP`) og **Sorteringsrekkefølge** *Høyest til lavest* (standard) eller *Lavest til høyest*. Tabellen åpner sortert slik; brukeren kan klikke på en overskrift for å sortere annerledes (tall: høyest først ved første klikk). Tomme verdier havner alltid nederst.
 
-  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Alt er på som standard. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
+  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Som standard vises bare **Lagre**, **Forkast** (X), **Hent oppdaterte data** og statusdatoen; resten slår du på her. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
@@ -101,7 +106,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   - Mangler statusdatoen, står det «Statusdato mangler» i rødt, og lagring sperres.
 
 - [ ] **7. Test**
-  Klikk puls-knappen i visualen, skriv passordet `admin` og trykk *Start test* (alle steg grønne), skriv en kommentar og lagre. Sjekk i Query editor:
+  Slå på puls-knappen (Format › Verktøylinje › Innstillinger), klikk den, skriv passordet `admin` og trykk *Start test* (alle steg grønne), skriv en kommentar og lagre. Sjekk i Query editor:
   ```sql
   SELECT * FROM dbo.vw_DriftOppdragComment ORDER BY ModifiedAt DESC;
   ```
@@ -144,7 +149,7 @@ Trikset er laget uten å kunne testes i ekte Power BI. Sier visualen «Fikk ikke
 
 ## Tilkoblingstest
 
-Puls-knappen (lengst til høyre i verktøylinjen) åpner tilkoblingstesten. Passord: `admin`. Passordet skjuler bare testen for vanlige brukere; det står i visualens kode og er ingen sikkerhetssperre. Feiler en lagring, ser brukeren bare feilmeldingen og beskjed om at rapporteier kan kjøre testen.
+Puls-knappen (lengst til høyre i verktøylinjen) åpner tilkoblingstesten. Den er skjult som standard: slå på **Format › Verktøylinje › Innstillinger (tilkoblingstest)** når du trenger den. Passord: `admin`. Passordet skjuler bare testen for vanlige brukere; det står i visualens kode og er ingen sikkerhetssperre. Feiler en lagring, ser brukeren bare feilmeldingen og beskjed om at rapporteier kan kjøre testen.
 
 ## Testdata
 

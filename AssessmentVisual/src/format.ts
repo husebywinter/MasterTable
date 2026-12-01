@@ -19,6 +19,25 @@ export function keyText(v: Primitive): string {
     return String(v);
 }
 
+/**
+ * Power BI sends date/time measures as ISO text ("2026-12-01T06:45:46.000Z").
+ * The trailing Z is not a real time zone: the value is the wall-clock time
+ * from the source (the views already give Oslo time), so the parts are used
+ * as they are, without converting. Returns null for anything else.
+ */
+export function parseIsoDateTime(v: unknown): Date | null {
+    if (typeof v !== "string") return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:[.:]\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(v.trim());
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+    return isNaN(d.getTime()) ? null : d;
+}
+
+/** True when the date has a time of day (not midnight). */
+export function hasTime(d: Date): boolean {
+    return d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0;
+}
+
 export class ValueFormat {
     private readonly cache = new Map<string, Intl.NumberFormat>();
 
@@ -26,7 +45,10 @@ export class ValueFormat {
 
     format(v: Primitive, formatString?: string): string {
         if (v === null || v === undefined || v === "") return "";
-        if (v instanceof Date) return v.toLocaleDateString(this.locale);
+        if (v instanceof Date) {
+            const date = `${pad(v.getDate())}.${pad(v.getMonth() + 1)}.${v.getFullYear()}`;
+            return hasTime(v) ? `${date} ${pad(v.getHours())}:${pad(v.getMinutes())}` : date;
+        }
         if (typeof v === "boolean") return v ? "True" : "False";
         if (typeof v !== "number") return String(v);
         if (!Number.isFinite(v)) return String(v);
@@ -55,4 +77,14 @@ export class ValueFormat {
         if (/[0#]/.test(section)) return 0;
         return Number.isInteger(v) ? 0 : 2;
     }
+}
+
+/** Norwegian clock time, "09:41". */
+export function clockText(d: Date): string {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Norwegian date and time, "01.12.2026 09:41". */
+export function dateTimeText(d: Date): string {
+    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${clockText(d)}`;
 }

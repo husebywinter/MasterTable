@@ -16,7 +16,7 @@ import PrimitiveValue = powerbi.PrimitiveValue;
 import { SORT_NONE, VisualFormattingSettingsModel } from "./settings";
 import { AssessmentModel, SavedValue, SourceRow, applySaved, parseCategories, rowId } from "./model";
 import { TableView, Column, FILTER_ALL, FILTER_NONE } from "./table";
-import { ValueFormat, keyText } from "./format";
+import { ValueFormat, clockText, dateTimeText, keyText, parseIsoDateTime } from "./format";
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
@@ -254,9 +254,9 @@ export class Visual implements IVisual {
         const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
         const source: SourceRow[] = rows.map(row => ({
             keys: [...month, ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))],
-            cells: idx.shown.map(i => this.cellText(row[i], cols[i])),
-            sort: idx.shown.map(i => Visual.sortValue(row[i] as PrimitiveValue)),
-            raw: idx.shown.map(i => (Visual.isBlank(row[i]) ? null : row[i] as RawValue)),
+            cells: idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i])),
+            sort: idx.shown.map(i => Visual.sortValue(Visual.cell(row[i]))),
+            raw: idx.shown.map(i => (Visual.isBlank(row[i]) ? null : Visual.cell(row[i]) as RawValue)),
             category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
             comment: Visual.text(row[idx.comment]),
             amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
@@ -373,6 +373,11 @@ export class Visual implements IVisual {
         return !!(c.type?.numeric || c.type?.integer) && !c.roles?.key && !c.roles?.details;
     }
 
+    /** A visible cell value: ISO date/time text from a measure becomes a Date (see parseIsoDateTime). */
+    private static cell(v: PrimitiveValue): PrimitiveValue {
+        return parseIsoDateTime(v) ?? v;
+    }
+
     private static isBlank(v: PrimitiveValue): boolean {
         return v === null || v === undefined || v === "";
     }
@@ -461,7 +466,7 @@ export class Visual implements IVisual {
             }
             if (this.model === model) model.markSaved();
             this.conflicts.clear();
-            const time = new Date(result.savedAt).toLocaleTimeString(this.host.locale);
+            const time = clockText(new Date(result.savedAt));
             this.setStatus(result.status === "duplicate"
                 ? `Allerede lagret (${time}).`
                 : `Lagret ${time}: ${result.inserted} nye, ${result.updated} endret, ${result.deleted} fjernet.`);
@@ -519,7 +524,7 @@ export class Visual implements IVisual {
         if (!wait) return;
         clearTimeout(wait.timer);
         this.refreshWait = null;
-        if (wait.report) this.setStatus(`Oppdatert ${new Date().toLocaleTimeString(this.host.locale)}.`);
+        if (wait.report) this.setStatus(`Oppdatert ${clockText(new Date())}.`);
     }
 
     /**
@@ -643,7 +648,7 @@ export class Visual implements IVisual {
     private markConflicts(conflicts: Conflict[]): void {
         this.conflicts.clear();
         for (const c of conflicts) {
-            const when = c.modifiedAt ? new Date(c.modifiedAt).toLocaleString(this.host.locale) : "";
+            const when = c.modifiedAt ? dateTimeText(new Date(c.modifiedAt)) : "";
             const now = [c.category ?? "(ingen kategori)", c.comment ? `«${c.comment}»` : ""].filter(Boolean).join(" – ");
             this.conflicts.set(rowId(c.keys),
                 `Endret av ${c.modifiedBy ?? "en annen"}${when ? " " + when : ""}. Nå lagret: ${c.category === null && !c.comment ? "(tom)" : now}. `

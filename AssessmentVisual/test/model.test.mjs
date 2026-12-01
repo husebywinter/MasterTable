@@ -1,5 +1,5 @@
 import { AssessmentModel, applySaved, norm, parseCategories, rowId } from "../.tmp/test/model.js";
-import { ValueFormat, keyText } from "../.tmp/test/format.js";
+import { ValueFormat, keyText, parseIsoDateTime, hasTime, clockText, dateTimeText } from "../.tmp/test/format.js";
 import assert from "node:assert/strict";
 
 const src = (keys, category = null, comment = null) => ({ keys, cells: keys, sort: keys, category, comment });
@@ -60,6 +60,20 @@ assert.deepEqual(filtered.buildPayload("b", "c", null).rows.find(r => r.keys[0] 
 
 m.discard();
 assert.equal(m.changeCount, 0);
+
+// ISO date/time from a measure: wall-clock parts kept, Norwegian display
+{
+    const d = parseIsoDateTime("2026-12-01T06:45:46.000Z");
+    assert.equal(d.getHours(), 6);
+    assert.equal(d.getDate(), 1);
+    assert.equal(new ValueFormat("nb-NO").format(d), "01.12.2026 06:45");
+    assert.equal(new ValueFormat("nb-NO").format(parseIsoDateTime("2026-11-30T00:00:00")), "30.11.2026");
+    assert.equal(hasTime(parseIsoDateTime("2026-11-30T00:00:00Z")), false);
+    assert.equal(parseIsoDateTime("Faktureres 2026-12-01"), null);
+    assert.equal(parseIsoDateTime(202611), null);
+    assert.equal(clockText(new Date(2026, 11, 1, 9, 41, 28)), "09:41");
+    assert.equal(dateTimeText(new Date(2026, 11, 1, 9, 41)), "01.12.2026 09:41");
+}
 
 // value format
 const f = new ValueFormat("en-US");

@@ -78,7 +78,9 @@ function driftDataView() {
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
     { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
     { displayName: "Forrige kommentar", roles: { previousComment: true }, type: { text: true } },
-    { displayName: "User", roles: { user: true }, type: { text: true } }
+    { displayName: "User", roles: { user: true }, type: { text: true } },
+    // [Endret]: Power BI sends date/time measures as ISO text with a Z
+    { displayName: "Endret", roles: { values: true }, rolesIndex: { values: [1] }, type: { dateTime: true } }
   ];
   const v = document.getElementById("statusdate")?.value ?? "2026-11-30";
   const date = v ? new Date(v + "T00:00:00") : null;
@@ -87,7 +89,7 @@ function driftDataView() {
   // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
   const prev = no => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < m && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
   const rows = customers
-    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date, prev(no), "ola@firma.no"])
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date, prev(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T06:45:46.000Z" : null])
     .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
