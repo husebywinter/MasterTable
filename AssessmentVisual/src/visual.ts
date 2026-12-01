@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, Revision, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
+import { HistoryEntry, Revision, fillReportDates, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -858,7 +858,7 @@ export class Visual implements IVisual {
             });
         }
         const history = parseHistory(row.value, h.maxEntries.value);
-        const entries = this.hideRemoved ? history : withRemoved(history, revisions, h.maxEntries.value);
+        const entries = fillReportDates(this.hideRemoved ? history : withRemoved(history, revisions, h.maxEntries.value), revisions);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (this.revMonth !== null && !revisions.has(this.revMonth)) this.revMonth = null;
         // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)
@@ -1018,7 +1018,8 @@ export class Visual implements IVisual {
             const d = document.createElement("span");
             d.className = "at-history-date";
             d.textContent = ` · ${String(e.snapshotDate.getDate()).padStart(2, "0")}.${String(e.snapshotDate.getMonth() + 1).padStart(2, "0")}`;
-            d.title = `Report date ${keyText(e.snapshotDate).split("-").reverse().join(".")}`;
+            const full = keyText(e.snapshotDate).split("-").reverse().join(".");
+            d.title = e.assumedDate ? `Report date not saved – end of month (${full}) shown` : `Report date ${full}`;
             month.appendChild(d);
         }
         if (e.latest) {

@@ -102,3 +102,18 @@ console.log("history tests passed");
     assert.equal(o.get(202611)[0].snapshotDate, null);
     console.log("revision report-date tests passed");
 }
+
+// Missing report date: from another version of the month, else end of month
+{
+    const { parseRevisions, fillReportDates } = require("../.tmp/test/history.js");
+    const r = (...f) => f.join(FIELD_SEP);
+    const hist = parseHistory([row("202612", "2027-01-02T08:00:00", "a", "1", "", "", "x"), row("202611", "2026-12-01T08:00:00", "a", "1", "", "", "y")].join(ROW_SEP));
+    const revs = parseRevisions(r("202611", "2026-11-20T08:00:00", "2026-12-01T08:00:00", "a", "1", "False", "2026-11-19", "", "old"));
+    const f = fillReportDates(hist, revs);
+    assert.equal(f[0].snapshotDate.getDate(), 19);
+    assert.equal(!!f[0].assumedDate, false);
+    assert.equal(f[1].snapshotDate.getDate(), 31);
+    assert.equal(f[1].snapshotDate.getMonth(), 11);
+    assert.equal(f[1].assumedDate, true);
+    console.log("report-date fallback tests passed");
+}

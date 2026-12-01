@@ -35,6 +35,8 @@ export interface HistoryEntry {
     latest: boolean;
     /** The month's comment has been cleared (only known from the Revisions field). */
     removed?: boolean;
+    /** snapshotDate was missing and is the last day of the month (see fillReportDates). */
+    assumedDate?: boolean;
 }
 
 const text = (s: string | undefined) => (s ?? "").trim() || null;
@@ -183,4 +185,19 @@ export function withRemoved(entries: HistoryEntry[], revisions: Map<number, Revi
     if (all.length) all[all.length - 1].latest = true;
     const n = Math.min(Math.max(Math.round(max) || 12, 1), 36);
     return all.slice(-n);
+}
+
+/**
+ * Comments saved before SnapshotDate existed have no report date. Takes it
+ * from another version of the same month when one has it, else uses the last
+ * day of the month (marked assumedDate).
+ */
+export function fillReportDates(entries: HistoryEntry[], revisions: Map<number, Revision[]>): HistoryEntry[] {
+    return entries.map(e => {
+        if (e.snapshotDate) return e;
+        const fromRev = revisions.get(e.month)?.find(r => r.snapshotDate)?.snapshotDate ?? null;
+        if (fromRev) return { ...e, snapshotDate: fromRev };
+        const y = Math.floor(e.month / 100), m = e.month % 100;
+        return { ...e, snapshotDate: new Date(y, m, 0), assumedDate: true };
+    });
 }
