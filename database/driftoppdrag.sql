@@ -8,8 +8,8 @@
 --  * Editable: Category and Comment. Amount is the figure the user saw
 --    (the visual's "Snapshot-beløp" field) when the row was last saved.
 --  * System-versioned temporal table: every change/delete is kept in history
---  * Same save contract as usp_SaveAssessments (optimistic concurrency,
---    idempotent BatchId), so the visual works unchanged against it.
+--  * Same save contract as usp_SaveAssessments (idempotent BatchId), but
+--    no conflict check: the last save wins (history keeps the rest).
 --
 -- Separate from dbo.Assessment. Safe to re-run.
 -- ============================================================
@@ -99,10 +99,11 @@ GO
 --               "category": "Til oppfølging", "comment": "Faktureres i desember",
 --               "originalCategory": null, "originalComment": null } ] }
 --
--- Conflict rule as in usp_SaveAssessments: the stored (Category, Comment)
--- differs from both what the user saw and what they send. Amount is not part
--- of the conflict check; it is stored with every insert/update.
--- Conflicts are returned with the keys as sent (Key1, Key2, Key3 = '').
+-- No conflict check: the last save wins, also over another user's row
+-- (the earlier version stays in the history table). originalCategory and
+-- originalComment are accepted but not used. Amount and SnapshotDate are
+-- stored with every insert/update. The procedure still returns an (empty)
+-- conflict result set, so it keeps the usp_SaveAssessments contract.
 
 CREATE OR ALTER PROCEDURE dbo.usp_SaveDriftOppdragComments
     @BatchId    UNIQUEIDENTIFIER,
@@ -191,21 +192,15 @@ BEGIN
 
     BEGIN TRANSACTION;
 
-    INSERT INTO #conflicts (Key1, Key2, Key3, CurrentCategory, CurrentComment, ModifiedBy, ModifiedAt)
-    SELECT s.Key1, s.Key2, s.Key3, t.Category, t.Comment, t.ModifiedBy, t.ValidFrom
+    -- Last save wins: no conflict check, anyone may change anyone's row.
+    -- The overwritten version is kept in dbo.DriftOppdragCommentHistory.
+    -- Lock the rows and key ranges first, so two simultaneous saves of the
+    -- same new row wait for each other instead of failing on the primary key.
+    DECLARE @locked INT;
+    SELECT @locked = COUNT(*)
     FROM #rows s
-    LEFT JOIN dbo.DriftOppdragComment t WITH (UPDLOCK, HOLDLOCK)
-           ON t.Report = @Report AND t.MonthKey = s.MonthKey AND t.CustomerNo = s.CustomerNo
-    WHERE NOT EXISTS (SELECT t.Category, t.Comment INTERSECT SELECT s.OriginalCategory, s.OriginalComment)
-      AND NOT EXISTS (SELECT t.Category, t.Comment INTERSECT SELECT s.NewCategory, s.NewComment);
-
-    IF EXISTS (SELECT 1 FROM #conflicts)
-    BEGIN
-        ROLLBACK;
-        SET @Status = 'conflict';
-        SELECT * FROM #conflicts;
-        RETURN;
-    END;
+    JOIN dbo.DriftOppdragComment t WITH (UPDLOCK, HOLDLOCK)
+      ON t.Report = @Report AND t.MonthKey = s.MonthKey AND t.CustomerNo = s.CustomerNo;
 
     UPDATE t SET Category = s.NewCategory, Comment = s.NewComment, Amount = s.Amount, SnapshotDate = s.SnapshotDate,
                  ModifiedBy = @SavedBy, BatchId = @BatchId

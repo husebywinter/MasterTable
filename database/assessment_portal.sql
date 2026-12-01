@@ -161,9 +161,16 @@ BEGIN
 
     IF EXISTS (SELECT 1 FROM #conflicts)
     BEGIN
+        -- ROLLBACK also empties #conflicts (temp tables take part in the
+        -- transaction); a table variable keeps the rows
+        DECLARE @conflicts TABLE (
+            Key1 NVARCHAR(200), Key2 NVARCHAR(200), Key3 NVARCHAR(200),
+            CurrentCategory NVARCHAR(50), CurrentComment NVARCHAR(MAX),
+            ModifiedBy NVARCHAR(200), ModifiedAt DATETIME2);
+        INSERT INTO @conflicts SELECT Key1, Key2, Key3, CurrentCategory, CurrentComment, ModifiedBy, ModifiedAt FROM #conflicts;
         ROLLBACK;
         SET @Status = ''conflict'';
-        SELECT * FROM #conflicts;
+        SELECT * FROM @conflicts;
         RETURN;
     END;
 

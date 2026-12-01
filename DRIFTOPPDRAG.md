@@ -111,6 +111,10 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   SELECT * FROM dbo.vw_DriftOppdragComment ORDER BY ModifiedAt DESC;
   ```
 
+## Endre andres kommentarer
+
+Alle kan endre og tømme alle rader. Den som lagrer sist, vinner; det gis ingen konfliktmelding. Den forrige versjonen, med hvem som skrev den og når, ligger i `vw_DriftOppdragCommentHistory`. (Ratejustering/`vw_Assessment` har fortsatt konfliktsjekk.)
+
 ## Hvordan snapshot fungerer
 
 - Beløpet og statusdatoen (`SnapshotDate`) lagres hver gang raden lagres med en endring i kategori eller kommentar. Datoen er den samme som visualen viser («Status per 30.11.2026»). Endres bare tallet i kilden, står det gamle snapshot-beløpet til noen lagrer raden på nytt. Snapshot-beløpet vises ikke i rapporten, men ligger i `AmountAtComment` og `SnapshotDate` i viewene og historikken (for revisjon).
