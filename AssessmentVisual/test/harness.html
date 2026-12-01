@@ -125,7 +125,8 @@ function driftDataView() {
   // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
   const prev = no => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < m && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
   // DAX-like [Historikk]: months <= status month, "month␟time␟user␟amount␟category␟comment" joined by ␞
-  const hist = no => Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
+  // ?emptyhist: [Historikk] returns blank (the timeline then comes from Revisions)
+  const hist = no => location.search.includes("emptyhist") ? null : Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
     .sort((a, b) => a[0][0] - b[0][0])
     .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.sd ?? "", s.comment ?? ""].join("␟")).join("␞") || null;
   // DAX-like [Revisjoner]: "month␟from␟to␟user␟amount␟isRemoval␟category␟comment" joined by ␞

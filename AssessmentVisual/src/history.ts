@@ -232,3 +232,36 @@ export function groupOlder(entries: HistoryEntry[], recent: number): TimelineIte
     for (const e of entries.slice(cut)) items.push({ kind: "month", entry: e });
     return items;
 }
+
+/**
+ * The timeline from both fields. A month in Historikk is used as it is; a
+ * month only in Revisions takes its newest version (the current comment, or
+ * "removed" when it was cleared). So the history still works when Historikk
+ * is empty or missing. Removed months are left out when hideRemoved is set.
+ * Deltas and "latest" are worked out on the result; the newest `max` are kept.
+ */
+export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Revision[]>, max = 36, hideRemoved = true): HistoryEntry[] {
+    const byMonth = new Map<number, HistoryEntry>();
+    for (const e of history) byMonth.set(e.month, { ...e });
+    revisions.forEach((revs, month) => {
+        const last = revs[0];
+        if (!last || byMonth.has(month)) return;
+        const dated = revs.find(r => !r.removed && r.snapshotDate)?.snapshotDate ?? null;
+        byMonth.set(month, last.removed
+            ? { month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: dated, comment: null, delta: null, latest: false, removed: true }
+            : { month, at: last.at, by: last.by, amount: last.amount, category: last.category, snapshotDate: last.snapshotDate ?? dated, comment: last.comment, delta: null, latest: false, removed: false });
+    });
+    let all = Array.from(byMonth.values()).sort((a, b) => a.month - b.month);
+    if (hideRemoved) all = all.filter(e => !e.removed);
+    let prev: number | null = null;
+    for (const e of all) {
+        e.latest = false;
+        e.delta = null;
+        if (e.removed || e.amount === null) continue;
+        if (prev !== null) e.delta = e.amount - prev;
+        prev = e.amount;
+    }
+    if (all.length) all[all.length - 1].latest = true;
+    const n = Math.min(Math.max(Math.round(max) || 36, 1), 36);
+    return all.slice(-n);
+}

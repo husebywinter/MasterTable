@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, Revision, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth, withRemoved } from "./history";
+import { HistoryEntry, Revision, buildTimeline, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -862,7 +862,11 @@ export class Visual implements IVisual {
             return;
         }
         const h = this.settings.historyCard;
-        const revisions = parseRevisions(row.revisions);
+        const allRevisions = parseRevisions(row.revisions);
+        // The timeline uses every version (to know which months are cleared); lists and counts follow "Hide removed"
+        const entries = fillReportDates(
+            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, this.hideRemoved), allRevisions);
+        const revisions = new Map(allRevisions);
         if (this.hideRemoved) {
             revisions.forEach((revs, month) => {
                 const kept = revs.filter(r => !r.removed);
@@ -870,8 +874,6 @@ export class Visual implements IVisual {
                 else revisions.delete(month);
             });
         }
-        const history = parseHistory(row.value, h.maxEntries.value);
-        const entries = fillReportDates(this.hideRemoved ? history : withRemoved(history, revisions, h.maxEntries.value), revisions);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (this.revMonth !== null && !revisions.has(this.revMonth)) this.revMonth = null;
         // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)

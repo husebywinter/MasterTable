@@ -135,3 +135,24 @@ console.log("history tests passed");
     assert.equal(groupOlder(entries.slice(0, 2), 6).every(x => x.kind === "month"), true);
     console.log("quarter tests passed");
 }
+
+// Timeline from Revisions when Historikk is empty; Historikk wins when both have the month
+{
+    const { parseRevisions, buildTimeline } = require("../.tmp/test/history.js");
+    const r = (...f) => f.join(FIELD_SEP);
+    const revs = parseRevisions([
+        r("202611", "2026-12-01T10:15:00", "9999-12-31T23:59:59", "kari", "142500", "0", "2026-11-30", "", "Venter"),
+        r("202611", "2026-11-28T14:02:00", "2026-12-01T10:15:00", "torgeir", "130000", "0", "2026-11-30", "", "Tilbud"),
+        r("202610", "2026-11-03T08:40:00", "9999-12-31T23:59:59", "kari", "120000", "0", "2026-10-31", "", "Rapport"),
+        r("202609", "2026-10-02T13:20:00", "2026-10-05T08:00:00", "ola", "100000", "0", "2026-09-30", "", "Borte"),
+        r("202609", "2026-10-05T08:00:00", "2026-10-05T08:00:00", "per", "100000", "1", "", "", "Borte")
+    ].join(ROW_SEP));
+    const hidden = buildTimeline([], revs, 36, true);
+    assert.deepEqual(hidden.map(e => [e.month, e.comment, e.delta, e.latest]), [[202610, "Rapport", null, false], [202611, "Venter", 22500, true]]);
+    const shown = buildTimeline([], revs, 36, false);
+    assert.deepEqual(shown.map(e => [e.month, !!e.removed]), [[202609, true], [202610, false], [202611, false]]);
+    assert.equal(shown[0].by, "per");
+    const hist = parseHistory(row("202611", "2026-12-01T10:15:00", "kari", "142500", "", "2026-11-30", "Fra Historikk"));
+    assert.equal(buildTimeline(hist, revs, 36, true).find(e => e.month === 202611).comment, "Fra Historikk");
+    console.log("timeline-from-revisions tests passed");
+}
