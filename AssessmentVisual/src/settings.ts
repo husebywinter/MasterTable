@@ -146,10 +146,35 @@ class ToolbarCard extends FormattingSettingsCard {
     ];
 }
 
+/** Comment timeline for the clicked row, from the Historikk field. */
+class HistoryCard extends FormattingSettingsCard {
+    show = toggle("show", "Vis historikk ved klikk", false, "Klikk på en rad for å se kundens kommentarer per måned. Krever feltet Historikk.");
+
+    amountLabel = new formattingSettings.TextInput({
+        name: "amountLabel",
+        displayName: "Navn på beløp",
+        description: "Vises foran beløpet, f.eks. WIP. Tomt = navnet på Snapshot-beløp.",
+        placeholder: "WIP",
+        value: ""
+    });
+
+    maxEntries = new formattingSettings.NumUpDown({
+        name: "maxEntries",
+        displayName: "Antall måneder",
+        description: "De siste månedene som vises (1-36).",
+        value: 12
+    });
+
+    name: string = "history";
+    displayName: string = "Historikk";
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries];
+}
+
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     tableCard = new TableCard();
     toolbarCard = new ToolbarCard();
+    historyCard = new HistoryCard();
     writeBackCard = new WriteBackCard();
 
-    cards = [this.tableCard, this.toolbarCard, this.writeBackCard];
+    cards = [this.tableCard, this.toolbarCard, this.historyCard, this.writeBackCard];
 }

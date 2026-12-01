@@ -19,6 +19,7 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 | `src/table.ts` | Tabellen: sortering, søk, filter, nedtrekksliste og kommentarfelt |
 | `src/api.ts` | Kall mot `saveAssessment` |
 | `src/diagnose.ts` | Tilkoblingstest (puls-knappen, passord `admin`): innstillinger, web-tilgang, nettverk, funksjon/nøkkel og funksjon → database |
+| `src/history.ts` | Leser feltet Historikk (kommentar per måned) til tidslinjen |
 | `src/format.ts` | Visningsformat for verdier og stabile nøkkelverdier |
 | `src/settings.ts` | Format pane (Tabell og Write-back) |
 | `test/*.test.mjs` | Tester for modell og Excel-eksport (`npm test`) |
@@ -43,6 +44,7 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 | Kategori (lagret) | ja | `Kategori = MAX(vw_Assessment[Category])` |
 | Kommentar (lagret) | ja | `Kommentar = MAX(vw_Assessment[Comment])` |
 | Bruker | nei | `User = USERPRINCIPALNAME()`. Lagres som `ModifiedBy`. |
+| Historikk | nei | `[Historikk]` (se `dist/DriftOppdrag_DAX.txt`). Tidslinje under tabellen når man klikker på en rad; slås på under **Format › Historikk**. |
 
 **Nøkkelformat:** verdiene sendes som tekst i samme rekkefølge som feltene i *Radnøkkel*. Tall uten tusenskille (`2026`), datoer som `YYYY-MM-DD`, blank som `(Blank)`. `vw_Assessment[RowKey]` er nøklene skilt med `|`, f.eks. `P-1001|2026`. Lag en kolonne med samme format i modellen for relasjonen:
 
@@ -91,6 +93,7 @@ Svar: `200 {status: "saved" | "duplicate", inserted, updated, deleted}`, `409 {s
 - Velg kategori i nedtrekkslisten, skriv kommentar direkte i feltet.
 - Enter / Shift+Enter (og pil opp/ned i kommentarfeltet) flytter til neste/forrige rad. Esc angrer raden. Ctrl+S lagrer.
 - Klikk på en kolonneoverskrift for å sortere (tall: høyest først). **Format › Tabell › Sorter etter** gir standardsortering på en verdikolonne, høyest til lavest eller lavest til høyest. Søk, kategorifilter (inkl. *Uten kategori*) og *Bare endrede* i verktøylinjen. Under **Format › Verktøylinje** velger du hvilke knapper, søkefeltet, *Bare endrede* og statusdatoen som vises. Standard: Lagre, Forkast, Hent oppdaterte data og statusdato.
+- Med **Format › Historikk** på og feltet Historikk fylt ut: klikk på en rad (utenfor kommentarfeltet) for å se kommentarene per måned som tidslinje. Klikk igjen eller ✕ for å lukke.
 - Gult betyr ulagret endring. Rødt betyr konflikt med en annen brukers endring.
 - Verktøylinjen har Lagre, Forkast, **Eksporter til Excel** , **Hent oppdaterte data** (pila, tvinger ny spørring via et filter på visualen selv, se `src/refresh.ts`) og **puls-knappen** (tilkoblingstest bak passordet `admin`), som viser trinn for trinn hvor et kall til Function App-en stopper. Eksporten tar med radene som vises (søk, filter og sortering gjelder), med målenes tallformat, fargede kategorier, frosset overskrift og autofilter. Ulagrede kommentarer er gule i filen.
 - Eksporten går via Power BI (`exportVisualsContent`) og krever at tenant-admin tillater eksport fra custom visuals. Er det blokkert, vises en nedlastingslenke i verktøylinjen i stedet.

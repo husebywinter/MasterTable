@@ -49,8 +49,10 @@ const projects = [
 const DRIFT = location.search.includes("drift");
 if (DRIFT) {
   db.clear();
-  db.set("202611|100100", { comment: "Faktureres i desember etter godkjent sluttrapport", amount: 4380000, modifiedBy: "kari@firma.no" });
-  db.set("202610|100100", { comment: "Sluttrapport under godkjenning", amount: 4120000, modifiedBy: "kari@firma.no" });
+  db.set("202611|100100", { comment: "Faktureres i desember etter godkjent sluttrapport", amount: 4380000, modifiedBy: "kari@firma.no", at: "2026-12-01T10:15:00" });
+  db.set("202610|100100", { comment: "Sluttrapport under godkjenning", amount: 4120000, modifiedBy: "kari@firma.no", at: "2026-11-03T08:40:00" });
+  db.set("202609|100100", { comment: "Kunden ønsker lavere pris på volum", amount: 4615000, modifiedBy: "torgeir@firma.no", at: "2026-10-02T13:20:00" });
+  db.set("202608|100100", { comment: "Første møte gjennomført, positivt", amount: 3900000, modifiedBy: "ola@firma.no", at: "2026-09-01T09:05:00" });
   db.set("202610|100114", { comment: "Avtalt delfakturering med kunde", amount: 2150000, modifiedBy: "per@firma.no" });
   db.set("202610|100121", { comment: "Venter på endringsordre", amount: 1720000, modifiedBy: "kari@firma.no" });
   db.set("202609|100135", { comment: "Tvist om tillegg, se sak 4411", amount: 1350000, modifiedBy: "per@firma.no" });
@@ -78,6 +80,7 @@ function driftDataView() {
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
     { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
     { displayName: "Forrige kommentar", roles: { previousComment: true }, type: { text: true } },
+    { displayName: "Historikk", roles: { history: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } },
     // [Endret]: Power BI sends date/time measures as ISO text with a Z
     { displayName: "Endret", roles: { values: true }, rolesIndex: { values: [1] }, type: { dateTime: true } }
@@ -88,12 +91,17 @@ function driftDataView() {
   const i = m === 202611 ? 0 : m === 202610 ? 1 : 2;
   // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
   const prev = no => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < m && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
+  // DAX-like [Historikk]: months <= status month, "month␟time␟user␟amount␟category␟comment" joined by ␞
+  const hist = no => Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
+    .sort((a, b) => a[0][0] - b[0][0])
+    .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.comment ?? ""].join("␟")).join("␞") || null;
   const rows = customers
-    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null])
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null])
     .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder", showCategory: false, ...sortObject() }, toolbar: toolbarObject() } },
+      table: { title: "WIP – topp 10 kunder", showCategory: false, ...sortObject() }, toolbar: toolbarObject(),
+      history: { show: !location.search.includes("nohist") } } },
     table: { columns: cols, rows } }];
 }
 
@@ -162,7 +170,7 @@ window.fetch = async (url, init = {}) => {
   for (const r of body.rows) {
     const k = r.keys.join("|");
     if (r.category === null && r.comment === null) { if (db.delete(k)) del++; }
-    else { db.has(k) ? upd++ : ins++; db.set(k, { category: r.category, comment: r.comment, amount: r.amount ?? null, modifiedBy: body.user }); }
+    else { db.has(k) ? upd++ : ins++; db.set(k, { category: r.category, comment: r.comment, amount: r.amount ?? null, modifiedBy: body.user, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19) }); }
   }
   return new Response(JSON.stringify({ status: "saved", inserted: ins, updated: upd, deleted: del, savedAt: new Date().toISOString() }));
 };

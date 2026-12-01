@@ -1,0 +1,73 @@
+"use strict";
+
+/**
+ * The Historikk field: the customer's comments per month as they are now in
+ * dbo.DriftOppdragComment (one row per month), sent by the [Historikk]
+ * measure as one text value:
+ *
+ *   month ␟ modifiedAt ␟ modifiedBy ␟ amount ␟ category ␟ comment ␞ next month …
+ *
+ * ␞ (U+241E) separates months and ␟ (U+241F) fields: printable symbols that
+ * do not occur in normal comments. No Power BI dependencies.
+ */
+
+import { parseIsoDateTime } from "./format";
+
+export const ROW_SEP = "␞";
+export const FIELD_SEP = "␟";
+
+export interface HistoryEntry {
+    /** YYYYMM */
+    month: number;
+    at: Date | null;
+    by: string | null;
+    amount: number | null;
+    category: string | null;
+    comment: string | null;
+    /** Change in amount from the month before (when both have an amount). */
+    delta: number | null;
+    /** The newest month. */
+    latest: boolean;
+}
+
+const text = (s: string | undefined) => (s ?? "").trim() || null;
+
+/** "142500", "142500,5" or "142 500" -> number; anything else -> null. */
+function amount(s: string | undefined): number | null {
+    const t = (s ?? "").replace(/[\s ]/g, "").replace(",", ".");
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+}
+
+/** Oldest to newest, at most `max` (the newest). Months without month key or content are skipped. */
+export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
+    if (typeof v !== "string" || !v.trim()) return [];
+    const byMonth = new Map<number, HistoryEntry>();
+    for (const part of v.split(ROW_SEP)) {
+        const f = part.split(FIELD_SEP);
+        const month = Number((f[0] ?? "").trim());
+        if (!/^\d{6}$/.test(String(month)) || month % 100 < 1 || month % 100 > 12) continue;
+        const entry: HistoryEntry = {
+            month,
+            at: parseIsoDateTime((f[1] ?? "").trim()),
+            by: text(f[2]),
+            amount: amount(f[3]),
+            category: text(f[4]),
+            // The comment is last, so a separator inside it cannot shift the other fields
+            comment: text(f.slice(5).join(FIELD_SEP)),
+            delta: null,
+            latest: false
+        };
+        if (entry.category === null && entry.comment === null) continue;
+        byMonth.set(month, entry);
+    }
+    const all = Array.from(byMonth.values()).sort((a, b) => a.month - b.month);
+    for (let i = 1; i < all.length; i++) {
+        const prev = all[i - 1].amount, cur = all[i].amount;
+        if (prev !== null && cur !== null) all[i].delta = cur - prev;
+    }
+    if (all.length) all[all.length - 1].latest = true;
+    const n = Math.min(Math.max(Math.round(max) || 12, 1), 36);
+    return all.slice(-n);
+}

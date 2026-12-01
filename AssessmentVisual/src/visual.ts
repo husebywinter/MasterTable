@@ -21,7 +21,8 @@ import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
-import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
+import { isoDate, monthKey, monthName, parsePrevious, statusText, toDate } from "./period";
+import { HistoryEntry, parseHistory } from "./history";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -52,6 +53,9 @@ interface ColumnIndex {
     snapshot: number;
     statusDate: number;
     previous: number;
+    history: number;
+    /** Key and info columns among the visible ones (the row label in the history panel). */
+    labelCount: number;
 }
 
 export class Visual implements IVisual {
@@ -107,6 +111,12 @@ export class Visual implements IVisual {
     /** A refresh filter saved by v1.2 or older contains a control character; replaced once per session. */
     private filterChecked = false;
     private readonly format: ValueFormat;
+    /** History timeline: raw Historikk value and row label per row id, and the row shown. */
+    private readonly historyEl: HTMLElement;
+    private historyRows = new Map<string, { label: string; value: unknown }>();
+    private historyId: string | null = null;
+    private hasHistoryField = false;
+    private snapshotHeader = "";
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
@@ -179,8 +189,14 @@ export class Visual implements IVisual {
                 const prev = this.model?.row(id)?.previous;
                 if (prev) this.edit(id, () => this.model.setComment(id, prev.text));
             },
-            onSave: () => void this.save()
+            onSave: () => void this.save(),
+            onRowClick: id => this.toggleHistory(id)
         });
+
+        this.historyEl = document.createElement("div");
+        this.historyEl.className = "at-history";
+        this.historyEl.style.display = "none";
+        root.appendChild(this.historyEl);
 
         root.addEventListener("contextmenu", (e: MouseEvent) => {
             if ((e.target as HTMLElement).closest("input, select")) return;
@@ -250,6 +266,8 @@ export class Visual implements IVisual {
             .filter(x => x.c.roles?.values)
             .map(x => ({ id: x.c.queryName ?? x.c.displayName, header: x.c.displayName, col: x.col }));
         const rows = dataView.table.rows;
+        this.hasHistoryField = idx.history >= 0;
+        this.snapshotHeader = idx.snapshot >= 0 ? cols[idx.snapshot].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
         const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
         const source: SourceRow[] = rows.map(row => ({
@@ -263,6 +281,10 @@ export class Visual implements IVisual {
             snapshotDate: idx.statusDate >= 0 ? this.statusIso : undefined,
             previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
         }));
+        this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
+            label: r.cells.slice(0, idx.labelCount).join(" · "),
+            value: idx.history >= 0 ? rows[i][idx.history] : null
+        }]));
         const overlaid = applySaved(source, this.saved);
         if (this.checkAfterSave) {
             this.checkAfterSave = false;
@@ -325,15 +347,18 @@ export class Visual implements IVisual {
         const statusDate = byRole("statusDate")[0] ?? -1;
         // With Statusdato the month is the first key, so at most two key fields
         const keys = byRole("key").slice(0, statusDate >= 0 ? 2 : 3);
+        const details = byRole("details");
         return {
             keys,
-            shown: [...keys, ...byRole("details"), ...byRole("values")],
+            shown: [...keys, ...details, ...byRole("values")],
             category: byRole("category")[0] ?? -1,
             comment: byRole("comment")[0],
             user: byRole("user")[0] ?? -1,
             snapshot: byRole("snapshot")[0] ?? -1,
             statusDate,
-            previous: byRole("previousComment")[0] ?? -1
+            previous: byRole("previousComment")[0] ?? -1,
+            history: byRole("history")[0] ?? -1,
+            labelCount: keys.length + details.length
         };
     }
 
@@ -741,10 +766,134 @@ export class Visual implements IVisual {
                 statusMonth: this.statusMonth,
                 fontSize: Math.min(Math.max(t.fontSize.value, 8), 24),
                 conflicts: this.conflicts,
-                defaultSort: this.defaultSort()
+                defaultSort: this.defaultSort(),
+                clickable: this.historyEnabled()
             });
         }
+        this.renderHistory();
         this.updateButtons();
+    }
+
+    // ── History timeline ────────────────────────────────────────────────────
+
+    private historyEnabled(): boolean {
+        return this.settings.historyCard.show.value && this.hasHistoryField;
+    }
+
+    /** Click on a row: show its timeline; a second click on the same row closes it. */
+    private toggleHistory(id: string | null): void {
+        if (!this.historyEnabled()) return;
+        this.historyId = id === null || this.historyId === id ? null : id;
+        this.table.setSelected(this.historyId);
+        this.renderHistory();
+    }
+
+    /** Draws the timeline for the selected row from the current data (so it follows a save + refresh). */
+    private renderHistory(): void {
+        const el = this.historyEl;
+        const row = this.historyId !== null ? this.historyRows.get(this.historyId) : undefined;
+        if (!this.historyEnabled() || !row) {
+            if (this.historyId !== null) {
+                this.historyId = null;
+                this.table.setSelected(null);
+            }
+            el.style.display = "none";
+            el.replaceChildren();
+            return;
+        }
+        const h = this.settings.historyCard;
+        const entries = parseHistory(row.value, h.maxEntries.value);
+        const label = h.amountLabel.value.trim() || this.snapshotHeader;
+
+        el.replaceChildren();
+        el.style.display = "";
+        const head = document.createElement("div");
+        head.className = "at-history-head";
+        const title = document.createElement("strong");
+        title.textContent = "Kommentarhistorikk";
+        const who = document.createElement("span");
+        who.className = "at-history-row";
+        who.textContent = row.label;
+        const order = document.createElement("span");
+        order.className = "at-history-order";
+        order.textContent = "Eldst → nyest";
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "at-diag-close";
+        close.textContent = "✕";
+        close.title = "Lukk historikk";
+        close.setAttribute("aria-label", "Lukk historikk");
+        close.addEventListener("click", () => this.toggleHistory(null));
+        head.append(title, who, order, close);
+        el.appendChild(head);
+
+        if (entries.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "at-history-empty";
+            empty.textContent = "Ingen lagrede kommentarer for denne raden.";
+            el.appendChild(empty);
+            return;
+        }
+        const track = document.createElement("ol");
+        track.className = "at-history-track";
+        for (const e of entries) track.appendChild(this.historyItem(e, label));
+        el.appendChild(track);
+        // Newest is on the right: show it first when the line is wider than the visual
+        track.scrollLeft = track.scrollWidth;
+    }
+
+    private historyItem(e: HistoryEntry, label: string): HTMLLIElement {
+        const li = document.createElement("li");
+        if (e.latest) li.className = "latest";
+        const dot = document.createElement("span");
+        dot.className = "at-history-dot";
+        const month = document.createElement("div");
+        month.className = "at-history-month";
+        const name = monthName(e.month);
+        month.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+        const meta = document.createElement("div");
+        meta.className = "at-history-meta";
+        meta.textContent = e.at ? dateTimeText(e.at) : "";
+        const by = document.createElement("div");
+        by.className = "at-history-by";
+        const byName = document.createElement("span");
+        byName.textContent = e.by ?? "";
+        byName.title = e.by ?? "";
+        by.appendChild(byName);
+        if (e.latest) {
+            const tag = document.createElement("span");
+            tag.className = "at-history-tag";
+            tag.textContent = "Siste";
+            by.appendChild(tag);
+        }
+        li.append(dot, month, meta, by);
+
+        const chips = document.createElement("div");
+        chips.className = "at-history-chips";
+        if (e.amount !== null) {
+            const chip = document.createElement("span");
+            chip.className = "at-history-chip";
+            chip.textContent = `${label ? label + " " : ""}${this.format.format(e.amount, "#,0")}`;
+            if (e.delta) {
+                const d = document.createElement("span");
+                d.className = e.delta > 0 ? "up" : "down";
+                d.textContent = ` ${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}`;
+                chip.appendChild(d);
+            }
+            chips.appendChild(chip);
+        }
+        if (e.category) {
+            const cat = document.createElement("span");
+            cat.className = "at-history-chip cat";
+            cat.textContent = e.category;
+            chips.appendChild(cat);
+        }
+        if (chips.childElementCount) li.appendChild(chips);
+        const text = document.createElement("div");
+        text.className = "at-history-text";
+        text.textContent = e.comment ?? "";
+        li.appendChild(text);
+        return li;
     }
 
     /** Shows or hides toolbar controls per Format › Verktøylinje; a hidden search/filter is cleared. */

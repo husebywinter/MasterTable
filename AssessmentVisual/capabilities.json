@@ -49,6 +49,12 @@
             "description": "Valgfritt. Siste tidligere kommentar, vist i grått i tomme felt. Kan starte med måned: \"202610|tekst\"."
         },
         {
+            "name": "history",
+            "kind": "Measure",
+            "displayName": "Historikk",
+            "description": "Valgfritt. Kundens kommentarer per måned, fra målet [Historikk] (se DriftOppdrag_DAX.txt). Vises som tidslinje når du klikker på en rad (slås på under Format › Historikk)."
+        },
+        {
             "name": "user",
             "kind": "Measure",
             "displayName": "Bruker",
@@ -84,6 +90,9 @@
                         "max": 1
                     },
                     "previousComment": {
+                        "max": 1
+                    },
+                    "history": {
                         "max": 1
                     }
                 }
@@ -129,6 +138,11 @@
                         {
                             "for": {
                                 "in": "previousComment"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "history"
                             }
                         },
                         {
@@ -287,6 +301,25 @@
                 "showStatusDate": {
                     "type": {
                         "bool": true
+                    }
+                }
+            }
+        },
+        "history": {
+            "properties": {
+                "show": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "amountLabel": {
+                    "type": {
+                        "text": true
+                    }
+                },
+                "maxEntries": {
+                    "type": {
+                        "numeric": true
                     }
                 }
             }

@@ -18,6 +18,7 @@
         "./src/diagnose.ts",
         "./src/api.ts",
         "./src/refresh.ts",
-        "./src/period.ts"
+        "./src/period.ts",
+        "./src/history.ts"
     ]
 }

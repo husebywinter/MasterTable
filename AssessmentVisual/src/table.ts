@@ -23,6 +23,8 @@ export interface TableOptions {
     conflicts: Map<string, string>;
     /** Sort from the format pane (column index, 1 = ascending, -1 = descending); used until the user clicks a header. */
     defaultSort?: { col: number; dir: 1 | -1 } | null;
+    /** Rows can be clicked (history timeline is on). */
+    clickable?: boolean;
 }
 
 export interface TableCallbacks {
@@ -32,6 +34,8 @@ export interface TableCallbacks {
     /** Copy the previous comment into this row's comment. */
     onUsePrevious(id: string): void;
     onSave(): void;
+    /** A click on the row outside the input fields (history timeline). */
+    onRowClick?(id: string): void;
 }
 
 /** Filter for the category column: all, without category, or one category. */
@@ -63,6 +67,8 @@ export class TableView {
     private categoryFilter = FILTER_ALL;
     private onlyChanged = false;
     private readonly rowEls = new Map<string, HTMLTableRowElement>();
+    /** Row whose history is shown. */
+    private selectedId: string | null = null;
 
     constructor(parent: HTMLElement, private readonly cb: TableCallbacks) {
         this.element = document.createElement("div");
@@ -78,6 +84,13 @@ export class TableView {
         parent.appendChild(this.element);
 
         this.tbody.addEventListener("keydown", e => this.onKeyDown(e));
+        this.tbody.addEventListener("click", e => {
+            if (!this.opts?.clickable || !this.cb.onRowClick) return;
+            const target = e.target as HTMLElement;
+            if (target.closest("input, select, button, a")) return;
+            const id = target.closest("tr")?.dataset.id;
+            if (id !== undefined) this.cb.onRowClick(id);
+        });
     }
 
     setSearch(text: string): void {
@@ -124,6 +137,13 @@ export class TableView {
                 if (el instanceof HTMLInputElement && focus.caret !== null) el.setSelectionRange(focus.caret, focus.caret);
             }
         }
+    }
+
+    /** Marks the row whose history is shown (null = none). */
+    setSelected(id: string | null): void {
+        if (this.selectedId !== null) this.rowEls.get(this.selectedId)?.classList.remove("selected");
+        this.selectedId = id;
+        if (id !== null) this.rowEls.get(id)?.classList.add("selected");
     }
 
     /** Updates the dirty/conflict marks and current values of one row without re-rendering. */
@@ -291,6 +311,8 @@ export class TableView {
         if (select) tr.cells[tr.cells.length - 2].classList.toggle("dirty", catChanged);
         tr.cells[tr.cells.length - 1].classList.toggle("dirty", comChanged);
         tr.classList.toggle("conflict", !!conflict);
+        tr.classList.toggle("selected", id === this.selectedId);
+        tr.classList.toggle("clickable", !!opts.clickable);
         tr.title = conflict ?? (dirty ? "Ulagret endring (Esc i feltet angrer raden)" : "");
     }
 
