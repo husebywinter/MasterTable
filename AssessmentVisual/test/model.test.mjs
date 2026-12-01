@@ -91,6 +91,21 @@ assert.equal(f.format("abc"), "abc");
     assert.equal(m.buildPayload("b", "WIP", null).rows.length, 2);
 }
 
+// snapshot date: sent only with the Statusdato field; kept for rows filtered away by a date change
+{
+    const at = (keys, date) => ({ ...src(keys), amount: 10, snapshotDate: date });
+    const m = new AssessmentModel([at(["202611", "100"], "2026-11-30"), src(["202611", "300"])]);
+    m.setComment(rowId(["202611", "100"]), "a");
+    m.setComment(rowId(["202611", "300"]), "b");
+    let rows = m.buildPayload("b", "WIP", null).rows;
+    assert.equal(rows.find(r => r.keys[1] === "100").snapshotDate, "2026-11-30");
+    assert.equal("snapshotDate" in rows.find(r => r.keys[1] === "300"), false);
+    const oct = new AssessmentModel([at(["202610", "100"], "2026-10-31")]);
+    oct.carryEditsFrom(m);
+    rows = oct.buildPayload("b", "WIP", null).rows;
+    assert.equal(rows.find(r => r.keys[0] === "202611").snapshotDate, "2026-11-30", "november edit keeps its date");
+}
+
 // markSaved keeps the saved values on screen
 {
     const m = new AssessmentModel([src(["P1"], null, null)]);

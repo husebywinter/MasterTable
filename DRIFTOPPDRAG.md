@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.1.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
+Samme Function App og samme visual (Vurderingstabell **v1.2.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst.
 
 ## Tabellen
 
@@ -14,7 +14,8 @@ Samme Function App og samme visual (Vurderingstabell **v1.1.0.0** eller nyere) b
 | `Category` | Ikke i bruk for denne rapporten (visualen sender tom) | |
 | `Comment` | Fritekst, maks 2000 tegn | `Faktureres i desember` |
 | `Amount` | Beløpet da raden sist ble lagret (snapshot) | `1250000.0000` |
-| `ModifiedBy`, `ValidFrom` | Hvem og når (fylles automatisk) | |
+| `SnapshotDate` | Statusdatoen beløpet gjelder (fra `[MaxDate]` via feltet *Statusdato*) | `2026-11-30` |
+| `ModifiedBy`, `ValidFrom` | Hvem og når (fylles automatisk). Tabellen lagrer UTC; viewene viser norsk tid (`ModifiedAt`, `ValidFrom`, `ValidTo`) | |
 
 Primærnøkkel: `Report + MonthKey + CustomerNo`. Tabellen er temporal: alle tidligere versjoner, med beløpet slik det var den gangen, ligger i `dbo.DriftOppdragCommentHistory`.
 
@@ -25,13 +26,14 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 - [ ] **1. Lag tabellene**
   Azure-portalen › SQL-databasen `sqldb-powerbiwriteback` › **Query editor** › lim inn hele [`database/driftoppdrag_portal.sql`](database/driftoppdrag_portal.sql) › **Run**.
   Til slutt skal du se de fire rapportkodene. Skriptet gir også funksjonen tilgang (`GRANT EXECUTE … TO [func-powerbiwriteback]`).
+  Skriptet kan kjøres på nytt over en eksisterende database: data beholdes, kolonnen `SnapshotDate` legges til, og prosedyren og viewene oppdateres (med norsk tid i `ModifiedAt`).
 
 - [ ] **2. Deploy den nye funksjonspakken**
   Samme fremgangsmåte som før (OPPSETT.md, Del B steg 7): last ned [`AssessmentVisual/dist/MasterTable-function.zip`](AssessmentVisual/dist/MasterTable-function.zip), gi den navnet `released-package.zip`, last opp i containeren (overskriv) og **Restart**.
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.1.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.2.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -86,6 +88,8 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   **Format › Tabell › Vis kategori:** Av.
 
+  **Format › Verktøylinje:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt og Bare endrede. Alt er på som standard. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
+
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
   **Slik oppfører den seg**
@@ -102,10 +106,10 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
 ## Hvordan snapshot fungerer
 
-- Beløpet lagres hver gang raden lagres med en endring i kategori eller kommentar. Endres bare tallet i kilden, står det gamle snapshot-beløpet til noen lagrer raden på nytt. Snapshot-beløpet vises ikke i rapporten, men ligger i `AmountAtComment` i viewene og historikken (for revisjon).
+- Beløpet og statusdatoen (`SnapshotDate`) lagres hver gang raden lagres med en endring i kategori eller kommentar. Datoen er den samme som visualen viser («Status per 30.11.2026»). Endres bare tallet i kilden, står det gamle snapshot-beløpet til noen lagrer raden på nytt. Snapshot-beløpet vises ikke i rapporten, men ligger i `AmountAtComment` og `SnapshotDate` i viewene og historikken (for revisjon).
 - Tømmes både kategori og kommentar, slettes raden. Siste versjon, med beløp og hvem som tømte den, ligger i historikken.
 - Faller en kunde ut av topp 10 neste måned, ligger kommentaren trygt på sin måned.
-- Brukes ikke feltet *Snapshot-beløp*, lagres `Amount` som tom.
+- Brukes ikke feltet *Snapshot-beløp*, lagres `Amount` som tom. Uten feltet *Statusdato* lagres `SnapshotDate` som tom.
 
 Historikk for én rad:
 ```sql

@@ -91,9 +91,14 @@ function driftDataView() {
     .sort((a, b) => b[2] - a[2]);
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder", showCategory: false } } },
+      table: { title: "WIP – topp 10 kunder", showCategory: false }, toolbar: toolbarObject() } },
     table: { columns: cols, rows } }];
 }
+
+// ?hide=search,changed,save,... -> Format › Verktøylinje toggles off
+const HIDE = (new URLSearchParams(location.search).get("hide") || "").split(",").filter(Boolean);
+const TB = { save: "showSave", discard: "showDiscard", download: "showDownload", refresh: "showRefresh", admin: "showAdmin", search: "showSearch", changed: "showOnlyChanged" };
+const toolbarObject = () => Object.fromEntries(HIDE.filter(h => TB[h]).map(h => [TB[h], false]));
 
 function dataView() {
   if (DRIFT) return driftDataView();
@@ -113,7 +118,7 @@ function dataView() {
   });
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://demo.azurewebsites.net/api/assessment/save", functionKey: "x", context: "Ratejustering" },
-      table: { title: "Ratejustering 2026 – vurdering" } } },
+      table: { title: "Ratejustering 2026 – vurdering" }, toolbar: toolbarObject() } },
     table: { columns: cols, rows } }];
 }
 
@@ -130,6 +135,7 @@ window.fetch = async (url, init = {}) => {
       : { sqlServer: "sql-powerbiwriteback.database.windows.net", dns: { addresses: ["10.233.240.4"], private: true }, tcp1433: { open: true, ms: 9 } }), { status: 200 });
   }
   const body = JSON.parse(init.body);
+  window.lastPayload = body;
   if (nodb && body.rows) return new Response(JSON.stringify({ error: "Database error. See function logs for details." }), { status: 500 });
   if (!body.batchId) return new Response(JSON.stringify({ error: "batchId must be a UUID." }), { status: 400 });
   log("POST " + url.split("?")[0] + "\n" + JSON.stringify(body, null, 1));

@@ -28,6 +28,8 @@ export interface SourceRow {
     comment: Text;
     /** Snapshot amount (the "Snapshot-beløp" field); undefined when the field is not in use. */
     amount?: number | null;
+    /** Status date of the snapshot (YYYY-MM-DD, the "Statusdato" field); undefined when not in use. */
+    snapshotDate?: string | null;
     /** Latest earlier comment (the "Forrige kommentar" field), shown as a hint in an empty comment. */
     previous?: Previous | null;
 }
@@ -51,6 +53,8 @@ export interface RowChange {
     originalComment: Text;
     /** The amount the user saw when saving; only sent when the Snapshot-beløp field is in use. */
     amount?: number | null;
+    /** Status date the amount belongs to (YYYY-MM-DD); only sent when the Statusdato field is in use. */
+    snapshotDate?: string | null;
 }
 
 export interface SavePayload {
@@ -62,6 +66,11 @@ export interface SavePayload {
 }
 
 const SEP = "\u001f";
+
+interface Snapshot {
+    amount: number | null | undefined;
+    date: string | null | undefined;
+}
 
 export function rowId(keys: string[]): string {
     return keys.join(SEP);
@@ -124,8 +133,8 @@ export class AssessmentModel {
     private edits = new Map<string, Edit>();
     /** Keys of edits by id, so edits for rows outside the current filter can still be saved. */
     private editKeys = new Map<string, string[]>();
-    /** Snapshot amount of edited rows, for rows that are later filtered away. */
-    private editAmounts = new Map<string, number | null | undefined>();
+    /** Snapshot amount and date of edited rows, for rows that are later filtered away. */
+    private editSnapshots = new Map<string, Snapshot>();
 
     constructor(source: SourceRow[]) {
         for (const s of source) {
@@ -185,27 +194,31 @@ export class AssessmentModel {
         } else {
             this.edits.set(id, { category, comment, originalCategory: origCat, originalComment: origCom });
             this.editKeys.set(id, row.keys);
-            this.editAmounts.set(id, row.amount);
+            this.editSnapshots.set(id, { amount: row.amount, date: row.snapshotDate });
         }
     }
 
-    /** Current snapshot amount: from the row when it is in the data, else the value when it was edited. */
-    private amountOf(id: string): number | null | undefined {
+    /** Current snapshot: from the row when it is in the data, else the values when it was edited. */
+    private snapshotOf(id: string): Snapshot {
         const row = this.byId.get(id);
-        return row && row.amount !== undefined ? row.amount : this.editAmounts.get(id);
+        const kept = this.editSnapshots.get(id) ?? { amount: undefined, date: undefined };
+        return {
+            amount: row && row.amount !== undefined ? row.amount : kept.amount,
+            date: row && row.snapshotDate !== undefined ? row.snapshotDate : kept.date
+        };
     }
 
     /** Reverts one row to its stored values. */
     revert(id: string): void {
         this.edits.delete(id);
         this.editKeys.delete(id);
-        this.editAmounts.delete(id);
+        this.editSnapshots.delete(id);
     }
 
     discard(): void {
         this.edits.clear();
         this.editKeys.clear();
-        this.editAmounts.clear();
+        this.editSnapshots.clear();
     }
 
     /** After a successful save: the edited values become the stored values, so the table keeps showing them. */
@@ -240,7 +253,7 @@ export class AssessmentModel {
             if (row && edit.category === row.category && edit.comment === row.comment) return;
             this.edits.set(id, edit);
             this.editKeys.set(id, prev.editKeys.get(id));
-            this.editAmounts.set(id, prev.amountOf(id));
+            this.editSnapshots.set(id, prev.snapshotOf(id));
         });
     }
 
@@ -248,8 +261,9 @@ export class AssessmentModel {
         const rows: RowChange[] = [];
         this.edits.forEach((e, id) => {
             const change: RowChange = { keys: this.editKeys.get(id), ...e };
-            const amount = this.amountOf(id);
-            if (amount !== undefined) change.amount = amount;
+            const snap = this.snapshotOf(id);
+            if (snap.amount !== undefined) change.amount = snap.amount;
+            if (snap.date !== undefined) change.snapshotDate = snap.date;
             rows.push(change);
         });
         return { batchId, user, context, rows };

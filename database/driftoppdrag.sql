@@ -59,6 +59,7 @@ CREATE TABLE dbo.DriftOppdragComment (
     Category    NVARCHAR(50)    NULL CONSTRAINT FK_DriftOppdragComment_Category REFERENCES dbo.DriftOppdragCategory,
     Comment     NVARCHAR(2000)  NULL,
     Amount      DECIMAL(19,4)   NULL,
+    SnapshotDate DATE           NULL,
     ModifiedBy  NVARCHAR(200)   NOT NULL,
     BatchId     UNIQUEIDENTIFIER NOT NULL,
     ValidFrom   DATETIME2       GENERATED ALWAYS AS ROW START NOT NULL,
@@ -69,6 +70,11 @@ CREATE TABLE dbo.DriftOppdragComment (
     CONSTRAINT CK_DriftOppdragComment_NotEmpty CHECK (Category IS NOT NULL OR Comment IS NOT NULL)
 )
 WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = dbo.DriftOppdragCommentHistory));
+GO
+
+-- Status date of the snapshot amount (added in v1.2; also on existing databases)
+IF COL_LENGTH('dbo.DriftOppdragComment', 'SnapshotDate') IS NULL
+    ALTER TABLE dbo.DriftOppdragComment ADD SnapshotDate DATE NULL;
 GO
 
 -- ── 4. Save log ───────────────────────────────────────────────────────────
@@ -89,7 +95,7 @@ GO
 -- ── 5. Save procedure ─────────────────────────────────────────────────────
 --
 -- @Payload:
--- { "rows": [ { "keys": ["202611", "100234"], "amount": 1250000,
+-- { "rows": [ { "keys": ["202611", "100234"], "amount": 1250000, "snapshotDate": "2026-11-30",
 --               "category": "Til oppfølging", "comment": "Faktureres i desember",
 --               "originalCategory": null, "originalComment": null } ] }
 --
@@ -144,6 +150,7 @@ BEGIN
            CASE WHEN LEN(j.Key1) = 6 AND j.Key1 NOT LIKE N'%[^0-9]%' THEN CAST(j.Key1 AS INT) END AS MonthKey,
            LTRIM(RTRIM(j.Key2))                          AS CustomerNo,
            j.Amount,
+           j.SnapshotDate,
            NULLIF(LTRIM(RTRIM(j.NewCategory)), N'')      AS NewCategory,
            NULLIF(LTRIM(RTRIM(j.NewComment)), N'')       AS NewComment,
            NULLIF(LTRIM(RTRIM(j.OriginalCategory)), N'') AS OriginalCategory,
@@ -154,6 +161,7 @@ BEGIN
             Key2             NVARCHAR(200)  '$.keys[1]',
             Key3             NVARCHAR(200)  '$.keys[2]',
             Amount           DECIMAL(19,4)  '$.amount',
+            SnapshotDate     DATE           '$.snapshotDate',
             NewCategory      NVARCHAR(50)   '$.category',
             NewComment       NVARCHAR(2000) '$.comment',
             OriginalCategory NVARCHAR(50)   '$.originalCategory',
@@ -199,7 +207,7 @@ BEGIN
         RETURN;
     END;
 
-    UPDATE t SET Category = s.NewCategory, Comment = s.NewComment, Amount = s.Amount,
+    UPDATE t SET Category = s.NewCategory, Comment = s.NewComment, Amount = s.Amount, SnapshotDate = s.SnapshotDate,
                  ModifiedBy = @SavedBy, BatchId = @BatchId
     FROM dbo.DriftOppdragComment t
     JOIN #rows s ON t.Report = @Report AND t.MonthKey = s.MonthKey AND t.CustomerNo = s.CustomerNo
@@ -207,8 +215,8 @@ BEGIN
       AND NOT EXISTS (SELECT t.Category, t.Comment INTERSECT SELECT s.NewCategory, s.NewComment);
     SET @Updated += @@ROWCOUNT;
 
-    INSERT INTO dbo.DriftOppdragComment (Report, MonthKey, CustomerNo, Category, Comment, Amount, ModifiedBy, BatchId)
-    SELECT @Report, s.MonthKey, s.CustomerNo, s.NewCategory, s.NewComment, s.Amount, @SavedBy, @BatchId
+    INSERT INTO dbo.DriftOppdragComment (Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, ModifiedBy, BatchId)
+    SELECT @Report, s.MonthKey, s.CustomerNo, s.NewCategory, s.NewComment, s.Amount, s.SnapshotDate, @SavedBy, @BatchId
     FROM #rows s
     WHERE (s.NewCategory IS NOT NULL OR s.NewComment IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragComment t
@@ -216,7 +224,8 @@ BEGIN
     SET @Inserted += @@ROWCOUNT;
 
     -- Stamp the deleting user (and the amount they saw) first, so history shows who cleared the row
-    UPDATE t SET ModifiedBy = @SavedBy, BatchId = @BatchId, Amount = ISNULL(s.Amount, t.Amount)
+    UPDATE t SET ModifiedBy = @SavedBy, BatchId = @BatchId, Amount = ISNULL(s.Amount, t.Amount),
+                 SnapshotDate = ISNULL(s.SnapshotDate, t.SnapshotDate)
     FROM dbo.DriftOppdragComment t
     JOIN #rows s ON t.Report = @Report AND t.MonthKey = s.MonthKey AND t.CustomerNo = s.CustomerNo
     WHERE s.NewCategory IS NULL AND s.NewComment IS NULL;
@@ -244,29 +253,29 @@ CREATE OR ALTER VIEW dbo.vw_DriftOppdragComment AS
 SELECT c.Report, c.MonthKey, c.CustomerNo,
        CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
        c.Category, k.SortOrder AS CategorySort, c.Comment,
-       c.Amount AS AmountAtComment,
-       c.ModifiedBy, c.ValidFrom AS ModifiedAt
+       c.Amount AS AmountAtComment, c.SnapshotDate,
+       c.ModifiedBy, CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ModifiedAt
 FROM dbo.DriftOppdragComment c
 LEFT JOIN dbo.DriftOppdragCategory k ON k.Code = c.Category;
 GO
 
 CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_WIP AS
-SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, ModifiedBy, ModifiedAt
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
 FROM dbo.vw_DriftOppdragComment WHERE Report = N'WIP';
 GO
 
 CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_Kundefordringer AS
-SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, ModifiedBy, ModifiedAt
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
 FROM dbo.vw_DriftOppdragComment WHERE Report = N'Kundefordringer';
 GO
 
 CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_OppNedskrivning AS
-SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, ModifiedBy, ModifiedAt
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
 FROM dbo.vw_DriftOppdragComment WHERE Report = N'OppNedskrivning';
 GO
 
 CREATE OR ALTER VIEW dbo.vw_DriftOppdrag_Risiko AS
-SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, ModifiedBy, ModifiedAt
+SELECT MonthKey, CustomerNo, RowKey, Category, CategorySort, Comment, AmountAtComment, SnapshotDate, ModifiedBy, ModifiedAt
 FROM dbo.vw_DriftOppdragComment WHERE Report = N'Risiko';
 GO
 
@@ -274,8 +283,10 @@ GO
 CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
 SELECT c.Report, c.MonthKey, c.CustomerNo,
        CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
-       c.Category, c.Comment, c.Amount AS AmountAtComment,
-       c.ModifiedBy, c.BatchId, c.ValidFrom, c.ValidTo
+       c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate,
+       c.ModifiedBy, c.BatchId,
+       CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
+       CASE WHEN c.ValidTo >= '9999-12-31' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo
 FROM dbo.DriftOppdragComment FOR SYSTEM_TIME ALL c;
 GO
 

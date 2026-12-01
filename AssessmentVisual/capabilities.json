@@ -227,6 +227,45 @@
                     }
                 }
             }
+        },
+        "toolbar": {
+            "properties": {
+                "showSave": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showDiscard": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showDownload": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showRefresh": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showAdmin": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showSearch": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "showOnlyChanged": {
+                    "type": {
+                        "bool": true
+                    }
+                }
+            }
         }
     },
     "privileges": [

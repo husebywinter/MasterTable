@@ -102,9 +102,30 @@ class TableCard extends FormattingSettingsCard {
     ];
 }
 
+const toggle = (name: string, displayName: string, description?: string) =>
+    new formattingSettings.ToggleSwitch({ name, displayName, description, value: true });
+
+/** Which toolbar controls are shown. */
+class ToolbarCard extends FormattingSettingsCard {
+    showSave = toggle("showSave", "Lagre", "Ctrl+S lagrer også når knappen er skjult");
+    showDiscard = toggle("showDiscard", "Forkast");
+    showDownload = toggle("showDownload", "Eksporter til Excel");
+    showRefresh = toggle("showRefresh", "Hent oppdaterte data");
+    showAdmin = toggle("showAdmin", "Innstillinger (tilkoblingstest)");
+    showSearch = toggle("showSearch", "Søkefelt");
+    showOnlyChanged = toggle("showOnlyChanged", "Bare endrede");
+
+    name: string = "toolbar";
+    displayName: string = "Verktøylinje";
+    slices: Array<FormattingSettingsSlice> = [
+        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged
+    ];
+}
+
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     tableCard = new TableCard();
+    toolbarCard = new ToolbarCard();
     writeBackCard = new WriteBackCard();
 
-    cards = [this.tableCard, this.writeBackCard];
+    cards = [this.tableCard, this.toolbarCard, this.writeBackCard];
 }

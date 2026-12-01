@@ -72,7 +72,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Verdier             [WIP]                (per side: beløpsmålet)
 //   Kommentar (lagret)  [Kommentar]
 //   Snapshot-beløp      [WIP]                (per side: beløpsmålet)
-//   Statusdato          [Statusdato]
+//   Statusdato          [Statusdato]          (lagres også som SnapshotDate)
 //   Forrige kommentar   [Forrige kommentar]
 //   Bruker              [Bruker]
 //

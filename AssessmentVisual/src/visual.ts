@@ -21,7 +21,7 @@ import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter } from "./refresh";
-import { monthKey, parsePrevious, statusText, toDate } from "./period";
+import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -68,6 +68,7 @@ export class Visual implements IVisual {
     private readonly filterEl: HTMLSelectElement;
     private readonly searchEl: HTMLInputElement;
     private readonly changedEl: HTMLInputElement;
+    private readonly changedLabel: HTMLLabelElement;
     private readonly buttons: Record<string, HTMLButtonElement> = {};
     private readonly table: TableView;
 
@@ -96,6 +97,8 @@ export class Visual implements IVisual {
     private selfFilterEnabled = false;
     /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
     private statusMonth: number | null = null;
+    /** The status date as YYYY-MM-DD, saved with the snapshot amount; null when blank. */
+    private statusIso: string | null = null;
     /** Statusdato is in the field well but has no value: saving is blocked. */
     private statusMissing = false;
     private readonly badgeEl: HTMLElement;
@@ -137,7 +140,7 @@ export class Visual implements IVisual {
         this.filterEl.addEventListener("change", () => this.table.setCategoryFilter(this.filterEl.value));
         toolbar.appendChild(this.filterEl);
 
-        const changedLabel = document.createElement("label");
+        const changedLabel = this.changedLabel = document.createElement("label");
         changedLabel.className = "at-check";
         this.changedEl = document.createElement("input");
         this.changedEl.type = "checkbox";
@@ -247,6 +250,7 @@ export class Visual implements IVisual {
             category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
             comment: Visual.text(row[idx.comment]),
             amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
+            snapshotDate: idx.statusDate >= 0 ? this.statusIso : undefined,
             previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
         }));
         const overlaid = applySaved(source, this.saved);
@@ -294,12 +298,14 @@ export class Visual implements IVisual {
         this.badgeEl.classList.remove("error");
         if (col < 0) {
             this.statusMonth = null;
+            this.statusIso = null;
             this.statusMissing = false;
             this.badgeEl.textContent = "";
             return;
         }
         const date = rows.map(r => toDate(r[col])).find(Boolean) ?? null;
         this.statusMonth = date ? monthKey(date) : null;
+        this.statusIso = date ? isoDate(date) : null;
         this.statusMissing = !date && rows.length > 0;
         this.badgeEl.textContent = date ? statusText(date) : this.statusMissing ? "Statusdato mangler" : "";
         this.badgeEl.classList.toggle("error", this.statusMissing);
@@ -664,6 +670,7 @@ export class Visual implements IVisual {
     // ── UI ──────────────────────────────────────────────────────────────────
 
     private render(): void {
+        this.applyToolbar();
         const t = this.settings.tableCard;
         const categories = parseCategories(t.categories.value);
         this.updateFilterOptions(categories);
@@ -688,6 +695,31 @@ export class Visual implements IVisual {
             });
         }
         this.updateButtons();
+    }
+
+    /** Shows or hides toolbar controls per Format › Verktøylinje; a hidden search/filter is cleared. */
+    private applyToolbar(): void {
+        const tb = this.settings.toolbarCard;
+        const shown: Record<string, boolean> = {
+            save: tb.showSave.value,
+            discard: tb.showDiscard.value,
+            download: tb.showDownload.value,
+            refresh: tb.showRefresh.value,
+            admin: tb.showAdmin.value
+        };
+        for (const [name, btn] of Object.entries(this.buttons)) btn.style.display = shown[name] === false ? "none" : "";
+        if (!tb.showAdmin.value && this.diagEl.querySelector(".at-admin")) this.diagEl.style.display = "none";
+
+        this.searchEl.style.display = tb.showSearch.value ? "" : "none";
+        if (!tb.showSearch.value && this.searchEl.value) {
+            this.searchEl.value = "";
+            this.table.setSearch("");
+        }
+        this.changedLabel.style.display = tb.showOnlyChanged.value ? "" : "none";
+        if (!tb.showOnlyChanged.value && this.changedEl.checked) {
+            this.changedEl.checked = false;
+            this.table.setOnlyChanged(false);
+        }
     }
 
     private updateFilterOptions(categories: string[]): void {

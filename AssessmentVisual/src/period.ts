@@ -65,3 +65,8 @@ export function previousLabel(p: Previous, statusMonth: number | null): string {
     const sameYear = statusMonth !== null && Math.floor(statusMonth / 100) === Math.floor(p.month / 100);
     return `${sameYear ? short : `${short} ${Math.floor(p.month / 100)}`}: ${p.text}`;
 }
+
+/** "2026-11-30" (local date, no time zone shift). */
+export function isoDate(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

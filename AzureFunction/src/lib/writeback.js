@@ -57,6 +57,14 @@ function json(status, body) {
 
 const isTextOrNull = v => v === null || v === undefined || typeof v === "string";
 
+/** "2026-11-30" and a real calendar date. */
+function isIsoDate(v) {
+  const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
 /** Returns an error message, or null. `keyCount` forces an exact number of keys. */
 function validatePayload(body, { keyCount } = {}) {
   if (!body || typeof body !== "object")                   return "Body must be a JSON object.";
@@ -80,6 +88,8 @@ function validatePayload(body, { keyCount } = {}) {
     if (r.amount !== undefined && r.amount !== null
         && !(typeof r.amount === "number" && Number.isFinite(r.amount) && Math.abs(r.amount) < MAX_AMOUNT))
       return "amount must be a number or null.";
+    if (r.snapshotDate !== undefined && r.snapshotDate !== null && !isIsoDate(r.snapshotDate))
+      return "snapshotDate must be a date (YYYY-MM-DD) or null.";
   }
   return null;
 }
