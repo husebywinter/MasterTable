@@ -95,6 +95,13 @@ class TableCard extends FormattingSettingsCard {
         value: "Comment"
     });
 
+    showKeyColumns = new formattingSettings.ToggleSwitch({
+        name: "showKeyColumns",
+        displayName: "Show row key columns",
+        description: "Turn off to hide the Row key fields (e.g. customer number). They are still used to save comments.",
+        value: true
+    });
+
     colorCategories = new formattingSettings.ToggleSwitch({
         name: "colorCategories",
         displayName: "Color-code categories",
@@ -120,7 +127,7 @@ class TableCard extends FormattingSettingsCard {
     name: string = "table";
     displayName: string = "Table";
     slices: Array<FormattingSettingsSlice> = [
-        this.title, this.fontSize, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories,
+        this.title, this.fontSize, this.showKeyColumns, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories,
         this.sortColumn, this.sortDirection
     ];
 }
@@ -138,11 +145,19 @@ class ToolbarCard extends FormattingSettingsCard {
     showSearch = toggle("showSearch", "Search box", false);
     showStatusDate = toggle("showStatusDate", "Status date", true, "«Status as of 30.11.2026 · November 2026». Saving is still blocked if the date is missing.");
     showOnlyChanged = toggle("showOnlyChanged", "Only changed", false);
+    detailsText = new formattingSettings.TextInput({
+        name: "detailsText",
+        displayName: "Details button text",
+        description: "The button top right that shows the Detail values columns, e.g. WIP details. Only shown when Detail values has fields.",
+        placeholder: "Details",
+        value: "Details"
+    });
 
     name: string = "toolbar";
     displayName: string = "Toolbar";
     slices: Array<FormattingSettingsSlice> = [
-        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate
+        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate,
+        this.detailsText
     ];
 }
 

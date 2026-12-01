@@ -47,6 +47,9 @@ const WEB_ACCESS: Record<number, WebAccessStatus> = {
 interface ColumnIndex {
     keys: number[];
     shown: number[];
+    /** Detail values and After comment columns (positions in cols). */
+    detailValues: number[];
+    afterComment: number[];
     category: number;
     comment: number;
     user: number;
@@ -66,6 +69,11 @@ export class Visual implements IVisual {
     private settings: VisualFormattingSettingsModel;
 
     private readonly titleEl: HTMLElement;
+    /** Top right: shows or hides the Detail values columns. */
+    private readonly detailsBtn: HTMLButtonElement;
+    private showDetails = false;
+    /** Role of each visible column, for hiding key and detail columns without reloading the data. */
+    private columnRoles: Array<"key" | "detail" | "after" | "other"> = [];
     private readonly statusEl: HTMLElement;
     private readonly messageEl: HTMLElement;
     private readonly diagEl: HTMLElement;
@@ -143,9 +151,21 @@ export class Visual implements IVisual {
 
         const header = document.createElement("div");
         header.className = "at-header";
+        const top = document.createElement("div");
+        top.className = "at-top";
         this.titleEl = document.createElement("div");
         this.titleEl.className = "at-title";
-        header.appendChild(this.titleEl);
+        this.detailsBtn = document.createElement("button");
+        this.detailsBtn.type = "button";
+        this.detailsBtn.className = "at-details";
+        this.detailsBtn.style.display = "none";
+        this.detailsBtn.addEventListener("click", () => {
+            this.showDetails = !this.showDetails;
+            this.applyColumnFlags();
+            this.render();
+        });
+        top.append(this.titleEl, this.detailsBtn);
+        header.appendChild(top);
 
         const toolbar = document.createElement("div");
         toolbar.className = "at-toolbar";
@@ -283,7 +303,9 @@ export class Visual implements IVisual {
         const idx = Visual.indexColumns(cols);
         this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
-        this.formats = idx.shown.map(i => (cols[i].roles?.values ? cols[i].format : undefined));
+        this.columnRoles = idx.shown.map(i => idx.keys.includes(i) ? "key" : idx.detailValues.includes(i) ? "detail" : idx.afterComment.includes(i) ? "after" : "other");
+        this.applyColumnFlags();
+        this.formats = idx.shown.map(i => (cols[i].roles?.values || cols[i].roles?.detailValues || cols[i].roles?.afterComment ? cols[i].format : undefined));
         this.valueColumns = idx.shown
             .map((i, col) => ({ c: cols[i], col }))
             .filter(x => x.c.roles?.values)
@@ -375,6 +397,17 @@ export class Visual implements IVisual {
         if (this.statusEl.textContent?.endsWith(Visual.STALE_NOTE)) this.setStatus(this.savedStatus);
     }
 
+    /** Hidden key columns, Detail values (only with the button on) and After comment columns. */
+    private applyColumnFlags(): void {
+        const showKeys = this.settings?.tableCard.showKeyColumns.value ?? true;
+        this.columns.forEach((c, i) => {
+            const role = this.columnRoles[i];
+            c.hidden = (role === "key" && !showKeys) || (role === "detail" && !this.showDetails);
+            c.detail = role === "detail";
+            c.after = role === "after";
+        });
+    }
+
     /** Column positions by role, in the order of the fields in the wells. */
     private static indexColumns(cols: DataViewMetadataColumn[]): ColumnIndex {
         const byRole = (role: string) => cols
@@ -386,9 +419,13 @@ export class Visual implements IVisual {
         // With Statusdato the month is the first key, so at most two key fields
         const keys = byRole("key").slice(0, statusDate >= 0 ? 2 : 3);
         const details = byRole("details");
+        const detailValues = byRole("detailValues");
+        const afterComment = byRole("afterComment");
         return {
             keys,
-            shown: [...keys, ...details, ...byRole("values")],
+            shown: [...keys, ...details, ...byRole("values"), ...detailValues, ...afterComment],
+            detailValues,
+            afterComment,
             category: byRole("category")[0] ?? -1,
             comment: byRole("comment")[0],
             user: byRole("user")[0] ?? -1,
@@ -741,7 +778,8 @@ export class Visual implements IVisual {
         const rows = this.table.visibleRows();
         const wb = buildWorkbook({
             sheetName: t.title.value || this.settings.writeBackCard.context.value || "Assessments",
-            columns: this.columns.map((c, i) => ({ header: c.header, format: this.formats[i] })),
+            columns: this.columns.map((c, i) => ({ c, i })).filter(x => !x.c.after).map(({ c, i }) => ({ header: c.header, format: this.formats[i] })),
+            trailing: this.columns.map((c, i) => ({ c, i })).filter(x => x.c.after).map(({ c, i }) => ({ header: c.header, format: this.formats[i] })),
             categoryHeader: t.categoryHeader.value || "Category",
             commentHeader: t.commentHeader.value || "Comment",
             categories: parseCategories(t.categories.value),
@@ -749,7 +787,8 @@ export class Visual implements IVisual {
             showCategory: t.showCategory.value,
             previousHeader: model.rows.some(r => r.previous) ? "Previous comment" : undefined,
             rows: rows.map(r => ({
-                values: r.raw ?? r.cells,
+                values: (r.raw ?? r.cells).filter((_, i) => !this.columns[i]?.after),
+                trailing: (r.raw ?? r.cells).filter((_, i) => this.columns[i]?.after),
                 category: model.category(r.id),
                 comment: model.comment(r.id),
                 previous: r.previous?.text ?? null,
@@ -802,6 +841,13 @@ export class Visual implements IVisual {
             this.filterEl.value = FILTER_ALL;
             this.table.setCategoryFilter(FILTER_ALL);
         }
+        const hasDetails = this.columnRoles.includes("detail");
+        this.detailsBtn.style.display = hasDetails ? "" : "none";
+        this.detailsBtn.textContent = this.settings.toolbarCard.detailsText.value.trim() || "Details";
+        this.detailsBtn.classList.toggle("on", this.showDetails);
+        this.detailsBtn.setAttribute("aria-pressed", String(this.showDetails));
+        this.detailsBtn.title = this.showDetails ? "Hide the detail columns" : "Show the detail columns";
+        this.applyColumnFlags();
         const show = !!this.model && !this.model.isEmpty;
         this.table.element.style.display = show ? "" : "none";
         if (show) {

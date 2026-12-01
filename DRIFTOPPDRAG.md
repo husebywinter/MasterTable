@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.7.2.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.8.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.7.2.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.8.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -79,8 +79,10 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   |---|---|
   | Row key | `Kunde[Kundenummer]` (bare kunden – måneden kommer fra statusdatoen) |
   | Info columns | `Kundenavn` |
-  | Values | `[WIP]` |
+  | Values | `[WIP]` (Total WIP) |
+  | Detail values | delene av Total WIP (valgfritt) |
   | Comment (saved) | `[Kommentar]` |
+  | After comment | `[Endret]`, `[Endret av]` (valgfritt) |
   | **Snapshot amount** | `[WIP]` – beløpet som lagres sammen med kommentaren |
   | **Status date** | `[Statusdato]` |
   | **Previous comment** | `[Forrige kommentar]` |
@@ -98,6 +100,13 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   **Format › Table › Sort by:** velg verdikolonnen (f.eks. `WIP`) og **Sort order** *Highest to lowest* (standard) eller *Lowest to highest*. Tabellen åpner sortert slik; brukeren kan klikke på en overskrift for å sortere annerledes (tall: høyest først ved første klikk). Tomme verdier havner alltid nederst.
 
   **Format › Toolbar:** slå av det som ikke skal vises: Lagre, Forkast, Eksporter til Excel, Hent oppdaterte data, Innstillinger (puls-knappen), Søkefelt, Bare endrede og Statusdato («Status per …»). Som standard vises bare **Lagre**, **Forkast** (X) og statusdatoen; resten (også *Hent oppdaterte data*) slår du på her. Lagring sperres fortsatt hvis statusdatoen mangler, også når teksten er skjult. Ctrl+S lagrer også når Lagre-knappen er skjult. Skjules puls-knappen, slår rapporteier den på igjen her for å kjøre tilkoblingstesten.
+
+  **Kolonner (v1.8):**
+  - *Format › Table › Show row key columns* av skjuler kundenummeret; det brukes fortsatt som radnøkkel ved lagring.
+  - Lange overskrifter brytes over to linjer.
+  - **Detail values**: underkategorier av en verdi (f.eks. delene av Total WIP). De er skjult til brukeren trykker knappen øverst til høyre; teksten settes i *Format › Toolbar › Details button text* (f.eks. «WIP details»). Knappen vises bare når feltet har innhold.
+  - **After comment**: kolonner som skal stå til høyre for kommentaren, f.eks. `[Endret]` (Submitted) og `[Endret av]` (Author). Overskriften er navnet på målet eller feltet.
+  - Excel-eksporten tar med alle kolonnene i samme rekkefølge (også skjulte nøkkel- og detaljkolonner).
 
   **Format › History** (på som standard): legg målet `[Historikk]` fra [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt) i feltet **History**. Under tabellen står «Click a customer to see the comment history» (historikken er på engelsk). Når brukeren klikker på en kunde, vises kundens kommentarer som en tidslinje fra eldst til nyest. Hvert punkt viser «Nov 26 · 30.11» (måneden kommentaren gjelder og rapportdatoen den ble skrevet mot, `SnapshotDate`), «Submitted 01.12.2026 10:19», hvem som lagret, og under det beløpet (med endring fra måneden før), kategori og kommentaren. Den nyeste er merket «Last» ved måneden. Det er det som står i `DriftOppdragComment` nå, én kommentar per måned for alle måneder (datofilteret begrenser ikke historikken), ikke alle tidligere versjoner (de ligger i `vw_DriftOppdragCommentHistory`). Klikk på raden igjen eller ✕ for å lukke. Uten feltet Historikk vises ingenting; slå av under Format › History om historikken ikke skal brukes. *Amount label* (standard: navnet på Snapshot amount), *Number of months* (standard 36) og *Recent months in detail* (standard 6) kan endres. Eldre måneder samles i kvartaler til venstre («Q1 26 ▸ · 2 comments»); klikk for å åpne eller lukke. Et kvartal deles aldri: faller grensen midt i et, vises hele kvartalet som enkeltmåneder. Ingen endring i database eller funksjon.
 
@@ -139,7 +148,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.7.2.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.8.0.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 

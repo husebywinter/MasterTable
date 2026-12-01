@@ -39,4 +39,17 @@ assert.equal(ws["!autofilter"].ref, "A1:F3");
     assert.deepEqual(rows[0], ["Kunde", "WIP", "Kommentar"]);
     assert.deepEqual(rows[1], ["Equinor", 3719790, "Forsinket milepæl"]);
 }
+// Columns after the comment ("After comment" field)
+{
+    const w = buildWorkbook({
+        sheetName: "WIP", categoryHeader: "Category", commentHeader: "Comment", categories: [], colorCategories: false, showCategory: false,
+        columns: [{ header: "Kunde" }, { header: "WIP", format: "#,0" }],
+        trailing: [{ header: "Submitted" }, { header: "Author" }],
+        rows: [{ values: ["Equinor", 3719790], category: null, comment: "Ok", dirty: false, trailing: ["01.12.2026 10:15", "kari@firma.no"] }]
+    });
+    const s = XLSX.read(workbookBase64(w), { type: "base64" }).Sheets["WIP"];
+    const rows = XLSX.utils.sheet_to_json(s, { header: 1, defval: "" });
+    assert.deepEqual(rows[0], ["Kunde", "WIP", "Comment", "Submitted", "Author"]);
+    assert.deepEqual(rows[1], ["Equinor", 3719790, "Ok", "01.12.2026 10:15", "kari@firma.no"]);
+}
 console.log("Export tests passed");

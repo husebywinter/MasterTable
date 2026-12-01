@@ -17,6 +17,8 @@ export interface ExportRow {
     comment: string | null;
     previous?: string | null;
     dirty: boolean;
+    /** Values of the columns after the comment (ExportInput.trailing). */
+    trailing?: RawValue[];
 }
 
 export interface ExportInput {
@@ -30,6 +32,8 @@ export interface ExportInput {
     showCategory?: boolean;
     /** Header of a "Forrige kommentar" column after the comment; omitted when not set. */
     previousHeader?: string;
+    /** Columns after the comment ("After comment" field). */
+    trailing?: ExportColumn[];
     rows: ExportRow[];
 }
 
@@ -63,21 +67,20 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
     };
     const withCategory = input.showCategory !== false;
     const header = [...input.columns.map(c => c.header), ...(withCategory ? [input.categoryHeader] : []), input.commentHeader,
-        ...(input.previousHeader ? [input.previousHeader] : [])]
+        ...(input.previousHeader ? [input.previousHeader] : []), ...(input.trailing ?? []).map(c => c.header)]
         .map(v => ({ v, t: "s", s: headerStyle }));
 
     const border = { bottom: BORDER };
     const dirtyFill = { fgColor: { rgb: "FFF4CE" } };
+    const valueCell = (v: RawValue | undefined, format: string | undefined): object => {
+        if (v === null || v === undefined || v === "") return { v: "", t: "s", s: { border } };
+        if (v instanceof Date) return { v, t: "d", s: { border, numFmt: hasTime(v) ? "dd.mm.yyyy hh:mm" : "yyyy-mm-dd" } };
+        if (typeof v === "number") return { v, t: "n", s: { border, numFmt: excelNumFmt(format, v), alignment: { horizontal: "right" } } };
+        if (typeof v === "boolean") return { v, t: "b", s: { border } };
+        return { v: String(v), t: "s", s: { border } };
+    };
     const rows = input.rows.map(r => {
-        const cells: object[] = r.values.map((v, i) => {
-            if (v === null || v === undefined || v === "") return { v: "", t: "s", s: { border } };
-            if (v instanceof Date) return { v, t: "d", s: { border, numFmt: hasTime(v) ? "dd.mm.yyyy hh:mm" : "yyyy-mm-dd" } };
-            if (typeof v === "number") {
-                return { v, t: "n", s: { border, numFmt: excelNumFmt(input.columns[i]?.format, v), alignment: { horizontal: "right" } } };
-            }
-            if (typeof v === "boolean") return { v, t: "b", s: { border } };
-            return { v: String(v), t: "s", s: { border } };
-        });
+        const cells: object[] = r.values.map((v, i) => valueCell(v, input.columns[i]?.format));
 
         const ci = r.category === null ? -1 : input.categories.indexOf(r.category);
         const [bg, fg] = input.colorCategories && ci >= 0 ? CATEGORY_FILLS[ci % CATEGORY_FILLS.length] : [null, null];
@@ -90,16 +93,20 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
             s: { border, alignment: { wrapText: true, vertical: "top" }, ...(r.dirty ? { fill: dirtyFill } : {}) }
         });
         if (input.previousHeader) cells.push({ v: r.previous ?? "", t: "s", s: { border, font: { color: { rgb: "605E5C" } } } });
+        (input.trailing ?? []).forEach((c, i) => cells.push(valueCell(r.trailing?.[i], c.format)));
         return cells;
     });
 
     const ws = XLSX.utils.aoa_to_sheet([header, ...rows], { cellDates: true });
     const nCols = header.length;
+    const catCol = withCategory ? input.columns.length : -1;
+    const comCol = input.columns.length + (withCategory ? 1 : 0);
+    const prevCol = input.previousHeader ? comCol + 1 : -1;
     ws["!cols"] = header.map((h, c) => {
-        if (input.previousHeader && c >= nCols - 2) return { wch: 50 };
-        if (c === nCols - 1) return { wch: 60 };
+        if (c === prevCol) return { wch: 50 };
+        if (c === comCol) return { wch: 60 };
         const longest = Math.max(String(h.v).length, ...rows.slice(0, 500).map(r => displayLength((r[c] as { v: unknown }).v)));
-        return { wch: Math.min(Math.max(longest + 2, 8), withCategory && c === nCols - (input.previousHeader ? 3 : 2) ? 22 : 45) };
+        return { wch: Math.min(Math.max(longest + 2, 8), c === catCol ? 22 : 45) };
     });
     ws["!freeze"] = { xSplit: 0, ySplit: 1 };
     ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: nCols - 1 } }) };

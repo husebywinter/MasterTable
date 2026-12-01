@@ -6,6 +6,12 @@ import { previousLabel } from "./period";
 export interface Column {
     header: string;
     numeric: boolean;
+    /** Not shown (row key columns turned off, or details hidden). */
+    hidden?: boolean;
+    /** Shown after the comment column ("After comment" field). */
+    after?: boolean;
+    /** A "Detail values" column (grey). */
+    detail?: boolean;
 }
 
 export interface TableOptions {
@@ -166,7 +172,11 @@ export class TableView {
         const add = (text: string, key: number | "category" | "comment", cls: string, first: 1 | -1 = 1) => {
             const th = document.createElement("th");
             th.className = cls;
-            th.textContent = text;
+            // In a span, so a long header wraps over two lines instead of widening the column
+            const label = document.createElement("span");
+            label.className = "h-label";
+            label.textContent = text;
+            th.appendChild(label);
             th.title = "Sort";
             if (this.sort?.col === key) th.classList.add(this.sort.dir === 1 ? "sort-asc" : "sort-desc");
             th.addEventListener("click", () => {
@@ -179,9 +189,11 @@ export class TableView {
             });
             tr.appendChild(th);
         };
-        opts.columns.forEach((c, i) => add(c.header, i, c.numeric ? "h-num" : "h-text", c.numeric ? -1 : 1));
+        const column = (c: Column, i: number) => add(c.header, i, (c.numeric ? "h-num" : "h-text") + (c.detail ? " h-detail" : ""), c.numeric ? -1 : 1);
+        opts.columns.forEach((c, i) => { if (!c.hidden && !c.after) column(c, i); });
         if (opts.showCategory) add(opts.categoryHeader || "Category", "category", "h-category");
         add(opts.commentHeader || "Comment", "comment", "h-comment");
+        opts.columns.forEach((c, i) => { if (!c.hidden && c.after) column(c, i); });
     }
 
     /** Rows after search, filters and sorting - what the user sees (also used by the export). */
@@ -237,12 +249,14 @@ export class TableView {
         const tr = document.createElement("tr");
         tr.dataset.id = r.id;
 
-        r.cells.forEach((text, i) => {
+        const cell = (i: number) => {
+            const c = opts.columns[i];
             const td = tr.insertCell();
-            td.className = opts.columns[i]?.numeric ? "c-num" : "c-text";
-            td.textContent = text;
-            td.title = text;
-        });
+            td.className = (c?.numeric ? "c-num" : "c-text") + (c?.detail ? " c-detail" : "") + (c?.after ? " c-after" : "");
+            td.textContent = r.cells[i];
+            td.title = r.cells[i];
+        };
+        r.cells.forEach((_, i) => { if (!opts.columns[i]?.hidden && !opts.columns[i]?.after) cell(i); });
 
         if (opts.showCategory) {
             const catTd = tr.insertCell();
@@ -281,6 +295,7 @@ export class TableView {
             wrap.appendChild(use);
         }
         comTd.appendChild(wrap);
+        r.cells.forEach((_, i) => { if (!opts.columns[i]?.hidden && opts.columns[i]?.after) cell(i); });
 
         this.rowEls.set(r.id, tr);
         this.decorateRow(tr, r.id);
@@ -308,8 +323,8 @@ export class TableView {
 
         const catChanged = dirty && cat !== row?.category;
         const comChanged = dirty && (model.comment(id) ?? null) !== row?.comment;
-        if (select) tr.cells[tr.cells.length - 2].classList.toggle("dirty", catChanged);
-        tr.cells[tr.cells.length - 1].classList.toggle("dirty", comChanged);
+        tr.querySelector(".c-category")?.classList.toggle("dirty", catChanged);
+        tr.querySelector(".c-comment")?.classList.toggle("dirty", comChanged);
         tr.classList.toggle("conflict", !!conflict);
         tr.classList.toggle("selected", id === this.selectedId);
         tr.classList.toggle("clickable", !!opts.clickable);

@@ -19,6 +19,12 @@
             "description": "Optional. Measures shown as read-only columns."
         },
         {
+            "name": "detailValues",
+            "kind": "Measure",
+            "displayName": "Detail values",
+            "description": "Optional. Measures shown after Values only when the details button (top right) is on, e.g. the parts of Total WIP."
+        },
+        {
             "name": "category",
             "kind": "Measure",
             "displayName": "Category (saved)",
@@ -29,6 +35,12 @@
             "kind": "Measure",
             "displayName": "Comment (saved)",
             "description": "Saved comment, e.g. MAX(vw_Assessment[Comment])"
+        },
+        {
+            "name": "afterComment",
+            "kind": "Measure",
+            "displayName": "After comment",
+            "description": "Optional. Read-only columns shown after the comment, e.g. Submitted and Author."
         },
         {
             "name": "snapshot",
@@ -103,6 +115,12 @@
                     },
                     "revisions": {
                         "max": 1
+                    },
+                    "detailValues": {
+                        "max": 10
+                    },
+                    "afterComment": {
+                        "max": 5
                     }
                 }
             ],
@@ -126,12 +144,22 @@
                         },
                         {
                             "for": {
+                                "in": "detailValues"
+                            }
+                        },
+                        {
+                            "for": {
                                 "in": "category"
                             }
                         },
                         {
                             "for": {
                                 "in": "comment"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "afterComment"
                             }
                         },
                         {
@@ -272,6 +300,11 @@
                             }
                         ]
                     }
+                },
+                "showKeyColumns": {
+                    "type": {
+                        "bool": true
+                    }
                 }
             }
         },
@@ -315,6 +348,11 @@
                 "showStatusDate": {
                     "type": {
                         "bool": true
+                    }
+                },
+                "detailsText": {
+                    "type": {
+                        "text": true
                     }
                 }
             }

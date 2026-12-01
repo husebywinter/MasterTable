@@ -24,11 +24,33 @@
     padding: 6px 4px 4px;
 }
 
+.at-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    &:has(.at-title:empty):has(.at-details[style*="none"]) { display: none; }
+}
+
 .at-title {
     font-size: 16px;
     font-weight: 600;
-    margin-bottom: 4px;
     &:empty { display: none; }
+}
+
+.at-details {
+    margin-left: auto;
+    font: inherit;
+    font-size: 12px;
+    padding: 2px 10px;
+    border: 1px solid @head-border;
+    border-radius: 3px;
+    background: #fff;
+    color: @text;
+    cursor: pointer;
+    white-space: nowrap;
+    &:hover { background: #f3f2f1; }
+    &.on { background: #eef4fb; border-color: @sel; color: @sel; }
 }
 
 .at-toolbar {
@@ -148,6 +170,14 @@ table.at-table {
         &.sort-desc::after { content: " \25BE"; }
     }
     .h-num { text-align: right; }
+    thead th { vertical-align: bottom; }
+    // Long headers wrap over two lines (the values below stay on one line)
+    .h-label { display: inline-block; max-width: 9em; white-space: normal; line-height: 1.2; }
+    .h-text .h-label { max-width: 14em; }
+    .h-comment .h-label { max-width: none; }
+    .h-detail, .c-detail { background: #faf9f8; }
+    .h-detail { font-weight: 400; }
+    .c-after { color: @muted; }
     .h-category { min-width: 150px; border-left: 1px solid @head-border; }
     .h-comment { width: 100%; min-width: 220px; }
 
