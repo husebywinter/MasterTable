@@ -172,7 +172,7 @@ Bruker = USERPRINCIPALNAME ()
 // Legg månedskolonnen i feltet «Period», f.eks. Dato[ÅrMåned] (tall 202611)
 // eller en dato per måned (f.eks. Dato[Månedsstart]). Visualen får da én rad per
 // kunde og måned, viser Year og Month øverst, og historikken får tall for alle
-// måneder fra desember i fjor (også måneder uten kommentar).
+// rullerende 13 måneder (også måneder uten kommentar).
 //
 // Bytt da ut [Statusdato] med denne. ALLSELECTED ( Kunde ) fjerner bare kunden,
 // så hver måned får sin egen rapportdato. Tom når beløpet er tomt, så Power BI
@@ -189,9 +189,79 @@ Bruker = USERPRINCIPALNAME ()
 //     Bruk Format › Table › Top N rows = 10 og Sort by = beløpskolonnen.
 //     Opp- og nedskrivninger: slå på Top N by size.
 //   - Datofilteret på siden bestemmer hvilke måneder som kan velges. La det
-//     omfatte minst desember i fjor og ut inneværende år, eller slå av
+//     omfatte minst de siste 13 månedene, eller slå av
 //     filtreringen fra slicer til visual (Format › Edit interactions).
 //   - Mål 2, 3, 3b, 3c og 3d er uendret.
+
+
+// ── 4c. Period med ÅrMåned-slicer på siden (v1.13) ────────────────────────
+// Problem: en slicer på Dato[ÅrMåned] filtrerer også visualen, så historikken
+// får bare tall for valgt måned. Løsning: visualen får månedene fra en egen
+// tabell UTEN relasjon (Periode). Slicer på Dato[ÅrMåned] står som før og
+// bestemmer valgt måned; målene under henter tallene for hver måned selv.
+//
+// 1) Ny tabell (Modelling › New table). IKKE lag relasjon til den:
+//
+// Periode =
+// DISTINCT ( SELECTCOLUMNS ( Dato, "ÅrMåned", Dato[ÅrMåned] ) )
+//
+// 2) Valgt måned i slicer (siste dato med data i utvalget):
+//
+// Valgt måned =
+// VAR d = CALCULATE ( [MaxDate], ALLSELECTED () )
+// RETURN YEAR ( d ) * 100 + MONTH ( d )
+//
+// 3) Ett mål per tall i visualen, samme mønster for alle (her WIP). Gir tall
+//    for rullerende 13 måneder (samme måned i fjor til valgt måned), tomt
+//    ellers (så valgt måned blir siste måned visualen får). Uten Periode i visualen: vanlig [WIP].
+//
+// WIP (måned) =
+// VAR valgt = [Valgt måned]
+// VAR fra = valgt - 100    // samme måned i fjor (rullerende 13)
+// VAR m = SELECTEDVALUE ( Periode[ÅrMåned] )
+// RETURN
+//     IF (
+//         ISBLANK ( m ),
+//         [WIP],
+//         IF (
+//             m >= fra && m <= valgt,
+//             CALCULATE ( [WIP], REMOVEFILTERS ( Dato ), Dato[ÅrMåned] = m )
+//         )
+//     )
+//
+//    Lag det samme for aldersmålene: bytt [WIP] (begge steder) med
+//    [Gross WIP 0-30 Days], [Gross WIP 31-60 Days], [Gross WIP 61-90 Days],
+//    [Gross WIP 91+ Days], [Gross WIP] og [Net On Account].
+//
+// 4) Bytt [Statusdato] med denne (rapportdatoen for måneden på raden).
+//    Kommentar, Forrige kommentar, Endret og Endret av bruker [Statusdato]
+//    og følger da med uten endring.
+//
+// Statusdato =
+// VAR m = SELECTEDVALUE ( Periode[ÅrMåned] )
+// RETURN
+//     IF (
+//         ISBLANK ( m ),
+//         CALCULATE ( [MaxDate], ALLSELECTED () ),
+//         IF (
+//             NOT ISBLANK ( [WIP (måned)] ),
+//             CALCULATE ( [MaxDate], ALLSELECTED ( Kunde ), REMOVEFILTERS ( Dato ), Dato[ÅrMåned] = m )
+//         )
+//     )
+//
+// 5) I visualen:
+//    Period           Periode[ÅrMåned]      (ikke Dato[ÅrMåned])
+//    Verdier          [WIP (måned)]
+//    Snapshot amount  [WIP (måned)]
+//    Detail values    de seks (måned)-målene. Gi dem de gamle navnene i
+//                     feltlisten (dobbeltklikk › f.eks. «Gross WIP 0-30 Days»),
+//                     navnene er etikettene som lagres og vises.
+//    Statusdato       [Statusdato] (punkt 4)
+//
+// Slicer på Dato[ÅrMåned] skal fortsatt filtrere visualen (ikke slå av i
+// Edit interactions), ellers vet ikke målene hvilken måned som er valgt.
+// Hvis [WIP] bruker andre datotabeller eller -kolonner enn Dato, må de også
+// med i REMOVEFILTERS.
 
 
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
@@ -205,7 +275,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 // Felt i visualen per side
 //
 //   Radnøkkel           Kunde[Kundenummer]
-//   Period              Dato[ÅrMåned]         (valgfritt, se 4b)
+//   Period              Dato[ÅrMåned]         (valgfritt, se 4b; med ÅrMåned-slicer: Periode[ÅrMåned], se 4c)
 //   Infokolonner        Kundenavn
 //   Verdier             [WIP]                (per side: beløpsmålet)
 //                       [Endret], [Endret av] (valgfritt)

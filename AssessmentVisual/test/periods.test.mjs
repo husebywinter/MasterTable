@@ -23,8 +23,10 @@ assert.deepEqual(periodMonths(av, 2025), [11, 12]);
 assert.equal(latestInYear(av, 2025), 202512);
 assert.equal(latestInYear(av, 2025, 11), 202511);
 assert.equal(latestInYear(av, 2024), null);
-assert.deepEqual(yearWindow(202611), { from: 202512, to: 202612, current: 202611 });
-assert.deepEqual(yearWindow(202601), { from: 202512, to: 202612, current: 202601 });
+assert.deepEqual(yearWindow(202611), { from: 202511, to: 202611, current: 202611 });
+assert.deepEqual(yearWindow(202701), { from: 202601, to: 202701, current: 202701 });
+assert.deepEqual(yearWindow(202612), { from: 202512, to: 202612, current: 202612 });
+assert.equal(monthsBetween(yearWindow(202701).from, 202701).length, 13, "rolling 13 months");
 assert.deepEqual(monthsBetween(202511, 202602), [202511, 202512, 202601, 202602]);
 
 // Top N: highest first, by size with negatives, blanks last, original order kept

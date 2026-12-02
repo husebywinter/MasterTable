@@ -40,10 +40,9 @@ export function latestInYear(available: number[], year: number, preferMonth?: nu
     return year * 100 + m;
 }
 
-/** December the year before up to December of the month's year: the months the history always shows. */
+/** Rolling 13 months: the same month a year before up to the month (Jan 2027: Jan 2026 - Jan 2027). */
 export function yearWindow(month: number): { from: number; to: number; current: number } {
-    const year = Math.floor(month / 100);
-    return { from: (year - 1) * 100 + 12, to: year * 100 + 12, current: month };
+    return { from: month - 100, to: month, current: month };
 }
 
 /** Every month key from `from` to `to`, inclusive. */

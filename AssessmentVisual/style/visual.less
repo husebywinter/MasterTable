@@ -486,3 +486,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-foot { color: @muted; font-size: 10.5px; }
 .at-year-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: @muted; font-size: 11px;
     span { display: inline-flex; align-items: center; gap: 4px; } }
+
+/* v1.13.1: code before the history settings */
+.at-history-code { font: inherit; font-size: 12px; width: 110px; padding: 2px 6px; border: 1px solid @head-border; border-radius: 3px; }
+.at-history-code:focus { outline: none; border-color: @sel; }
+.at-history-code-msg { color: @error; font-size: 11px; min-height: 0; &:empty { display: none; } margin-top: 3px; }

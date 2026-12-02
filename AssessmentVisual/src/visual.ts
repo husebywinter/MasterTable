@@ -159,6 +159,8 @@ export class Visual implements IVisual {
     private hideRevisions = true;
     /** The history's settings menu (gear) is open. */
     private historyMenuOpen = false;
+    /** The gear menu asks for a code first (once per session of the visual). */
+    private historyUnlocked = false;
     /** The year list (v1.13): every month of the year, newest first, over the whole visual. */
     private yearOpen = false;
     private yearData: { who: string; from: number; to: number; label: string; entries: HistoryEntry[] } | null = null;
@@ -1002,7 +1004,7 @@ export class Visual implements IVisual {
         const h = this.settings.historyCard;
         const allRevisions = parseRevisions(row.revisions);
         // The timeline uses every version (to know which months are cleared); lists and counts follow "Hide removed"
-        // With the Period field: always every month from December the year before to December this year;
+        // With the Period field: always the rolling 13 months (the same month a year before up to the month shown);
         // months without a comment take the values from the report (measures), commented months the submitted snapshot
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
         const fill = span ? { ...span, values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
@@ -1458,8 +1460,43 @@ export class Visual implements IVisual {
                 l.append(box, document.createTextNode(text));
                 m.appendChild(l);
             };
-            option("Hide revisions", this.hideRevisions, v => { this.hideRevisions = v; });
-            option("Hide removed", this.hideRemoved, v => { this.hideRemoved = v; });
+            const options = () => {
+                option("Hide revisions", this.hideRevisions, v => { this.hideRevisions = v; });
+                option("Hide removed", this.hideRemoved, v => { this.hideRemoved = v; });
+            };
+            if (this.historyUnlocked) {
+                options();
+                return m;
+            }
+            // Code first: the options show when "mc" is typed (a guard against clicks, not real security)
+            const code = document.createElement("input");
+            code.type = "password";
+            code.className = "at-history-code";
+            code.placeholder = "Code";
+            code.autocomplete = "off";
+            code.setAttribute("aria-label", "Code for the history settings");
+            const msg = document.createElement("div");
+            msg.className = "at-history-code-msg";
+            const unlock = () => {
+                this.historyUnlocked = true;
+                m.replaceChildren();
+                options();
+                const top = parseFloat(m.style.top || "0"), h0 = m.dataset.h ? Number(m.dataset.h) : 0;
+                if (h0) m.style.top = `${Math.max(4, top + h0 - m.offsetHeight)}px`;
+            };
+            code.addEventListener("input", () => {
+                msg.textContent = "";
+                if (code.value.trim().toLowerCase() === "mc") unlock();
+            });
+            code.addEventListener("keydown", ev => {
+                ev.stopPropagation();
+                if (ev.key === "Enter") msg.textContent = "Wrong code";
+            });
+            m.append(code, msg);
+            window.setTimeout(() => {
+                m.dataset.h = String(m.offsetHeight);
+                code.focus();
+            }, 0);
             return m;
         };
         // The menu is fixed (opens upwards from the gear), so the scrolling timeline does not cut it off
@@ -1490,7 +1527,7 @@ export class Visual implements IVisual {
     }
 
     /**
-     * The year list over the whole visual: one row per month from December the year
+     * The year list over the whole visual: one row per month of the rolling 13 months
      * before to the month shown, newest first, with the amount, the change, the age
      * split as a stacked bar (length = amount) and the comment.
      */
