@@ -373,11 +373,6 @@
                     "type": {
                         "bool": true
                     }
-                },
-                "detailsText": {
-                    "type": {
-                        "text": true
-                    }
                 }
             }
         },

@@ -159,19 +159,11 @@ class ToolbarCard extends FormattingSettingsCard {
     showSearch = toggle("showSearch", "Search box", false);
     showStatusDate = toggle("showStatusDate", "Status date", true, "«Status as of 30.11.2026 · November 2026». Saving is still blocked if the date is missing.");
     showOnlyChanged = toggle("showOnlyChanged", "Only changed", false);
-    detailsText = new formattingSettings.TextInput({
-        name: "detailsText",
-        displayName: "Details button text",
-        description: "The button top right that shows the Detail values columns, e.g. WIP details. Only shown when Detail values has fields.",
-        placeholder: "Details",
-        value: "Details"
-    });
 
     name: string = "toolbar";
     displayName: string = "Toolbar";
     slices: Array<FormattingSettingsSlice> = [
-        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate,
-        this.detailsText
+        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate
     ];
 }
 

@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.11.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.12.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.11.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.12.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -104,7 +104,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   **Kolonner (v1.8):**
   - *Format › Table › Show row key columns* av skjuler kundenummeret; det brukes fortsatt som radnøkkel ved lagring.
   - Lange overskrifter brytes over to linjer.
-  - **Detail values**: underkategorier av en verdi (f.eks. delene av Total WIP). De er skjult til brukeren trykker knappen øverst til høyre; teksten settes i *Format › Toolbar › Details button text* (f.eks. «WIP details»). Knappen vises bare når feltet har innhold.
+  - **Detail values**: underkategorier av en verdi (f.eks. delene av Total WIP). Kolonnene vises alltid (v1.12; knappen «WIP details» er fjernet).
   - **After comment**: kolonner som skal stå til høyre for kommentaren, f.eks. `[Endret]` (Submitted) og `[Endret av]` (Author). Overskriften er navnet på målet eller feltet.
   - Excel-eksporten tar med alle kolonnene i samme rekkefølge (også skjulte nøkkel- og detaljkolonner).
 
@@ -120,7 +120,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   **Breakdown (v1.9, valgfritt):** verdiene i **Detail values** (f.eks. Gross WIP 0-30 / 31-60 / 61-90 / 91+ Days, Gross WIP, Net On Account) lagres sammen med kommentaren (`DetailsAtComment`). I historikken vises de første fire som en tynn stolpe under beløpet (grønn, gul, oransje, rød). Hold musepekeren over stolpen for å se alle verdiene og Total WIP nederst. Antall verdier i stolpen og fargene endres under *Format › History* (*Breakdown bar values*, *Bar color 1-4*). Krever [`DriftOppdrag_Details_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Details_SQL.txt), Refresh Preview i Power Query og de nye målene `[Historikk]` og `[Revisjoner]`. Kommentarer lagret før dette har ingen stolpe.
 
-  **Year og Month i visualen (v1.10, valgfritt):** legg månedskolonnen (f.eks. `Dato[ÅrMåned]`) i feltet **Period**, og bytt `[Statusdato]` med versjonen i punkt 4b i [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt). Øverst i visualen kommer **Year** og **Month**; de bestemmer «Status as of» og hvilken måned som vises og lagres. Standard er siste måned i dataene. Historikken viser da alltid alle måneder fra desember året før til valgt måned. Måneder uten kommentar viser «No comment submitted» med beløpet og stolpen fra rapporten (stiplet, ikke snapshot). Eldre kommentarer samles i kvartaler til venstre. Fjern Topp N-filteret på visualen og bruk *Format › Table › Top N rows* (10) med *Sort by* = beløpskolonnen; *Top N by size* for opp- og nedskrivninger. Datofilteret på siden må slippe gjennom månedene som skal kunne velges.
+  **Period (v1.10, valgfritt; v1.12 uten Year/Month):** legg månedskolonnen (f.eks. `Dato[ÅrMåned]`) i feltet **Period**, og bytt `[Statusdato]` med versjonen i punkt 4b i [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt). Tabellen viser og lagrer alltid siste måned i dataene (det er ingen Year/Month-velger i visualen). Historikken viser alltid hele året: alle måneder fra desember året før til siste måned. Måneder med kommentar viser verdiene som ble sendt inn (snapshot). Måneder uten kommentar viser «No comment submitted» med beløpet og stolpen fra rapporten (stiplet, ikke snapshot). Eldre kommentarer samles i kvartaler til venstre. Fjern Topp N-filteret på visualen og bruk *Format › Table › Top N rows* (10) med *Sort by* = beløpskolonnen; *Top N by size* for opp- og nedskrivninger. Datofilteret på siden må slippe gjennom alle månedene fra desember året før, ellers mangler beløpene fra rapporten i historikken.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
@@ -162,7 +162,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.11.0.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.12.0.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 
