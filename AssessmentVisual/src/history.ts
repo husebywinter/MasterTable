@@ -41,6 +41,16 @@ export interface HistoryEntry {
     removed?: boolean;
     /** snapshotDate was missing and is the last day of the month (see fillReportDates). */
     assumedDate?: boolean;
+    /** No comment for the month: amount and details are the report's values (Period field). */
+    noComment?: boolean;
+}
+
+/** The report's values for one customer and month (Period field). */
+export interface MonthValue {
+    amount: number | null;
+    details: DetailValue[];
+    /** Report date of the month (Statusdato). */
+    date: Date | null;
 }
 
 const text = (s: string | undefined) => (s ?? "").trim() || null;
@@ -277,7 +287,8 @@ export function groupOlder(entries: HistoryEntry[], recent: number): TimelineIte
  * is empty or missing. Removed months are left out when hideRemoved is set.
  * Deltas and "latest" are worked out on the result; the newest `max` are kept.
  */
-export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Revision[]>, max = 36, hideRemoved = true): HistoryEntry[] {
+export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Revision[]>, max = 36, hideRemoved = true,
+    fill?: { from: number; to: number; values: Map<number, MonthValue> }): HistoryEntry[] {
     const byMonth = new Map<number, HistoryEntry>();
     for (const e of history) byMonth.set(e.month, { ...e });
     revisions.forEach((revs, month) => {
@@ -288,6 +299,22 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
             ? { month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: dated, details: [], comment: null, delta: null, latest: false, removed: true }
             : { month, at: last.at, by: last.by, amount: last.amount, category: last.category, snapshotDate: last.snapshotDate ?? dated, details: last.details, comment: last.comment, delta: null, latest: false, removed: false });
     });
+    if (fill) {
+        // Nothing after the chosen month; every month from `from` is shown, with the report's values when no comment
+        byMonth.forEach((_, m) => { if (m > fill.to) byMonth.delete(m); });
+        let y = Math.floor(fill.from / 100), mo = fill.from % 100;
+        while (y * 100 + mo <= fill.to) {
+            const m = y * 100 + mo;
+            const cur = byMonth.get(m);
+            if (!cur || (cur.removed && hideRemoved)) {
+                const v = fill.values.get(m);
+                byMonth.set(m, { month: m, at: null, by: null, amount: v?.amount ?? null, category: null,
+                    snapshotDate: v?.date ?? new Date(y, mo, 0), details: v?.details ?? [], comment: null,
+                    delta: null, latest: false, removed: false, noComment: true });
+            }
+            if (++mo > 12) { mo = 1; y++; }
+        }
+    }
     let all = Array.from(byMonth.values()).sort((a, b) => a.month - b.month);
     if (hideRemoved) all = all.filter(e => !e.removed);
     let prev: number | null = null;
@@ -300,5 +327,6 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
     }
     if (all.length) all[all.length - 1].latest = true;
     const n = Math.min(Math.max(Math.round(max) || 36, 1), 36);
-    return all.slice(-n);
+    // The filled months are always kept
+    return all.slice(-Math.max(n, fill ? all.filter(e => e.month >= fill.from).length : 0));
 }

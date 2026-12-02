@@ -13,6 +13,12 @@
             "description": "Optional. Text columns that are shown but are not part of the key, e.g. project name."
         },
         {
+            "displayName": "Period",
+            "name": "period",
+            "kind": "Grouping",
+            "description": "Month (YYYYMM, e.g. 202611, or a date). Adds Year and Month at the top: the table shows the chosen month, the history every month from December the year before."
+        },
+        {
             "name": "values",
             "kind": "Measure",
             "displayName": "Values",
@@ -121,6 +127,9 @@
                     },
                     "afterComment": {
                         "max": 5
+                    },
+                    "period": {
+                        "max": 1
                     }
                 }
             ],
@@ -130,6 +139,11 @@
                         {
                             "for": {
                                 "in": "key"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "period"
                             }
                         },
                         {
@@ -302,6 +316,16 @@
                     }
                 },
                 "showKeyColumns": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "topN": {
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "topNBySize": {
                     "type": {
                         "bool": true
                     }

@@ -124,11 +124,25 @@ class TableCard extends FormattingSettingsCard {
         value: SORT_DIRECTIONS[0]
     });
 
+    topN = new formattingSettings.NumUpDown({
+        name: "topN",
+        displayName: "Top N rows",
+        description: "Only the N rows with the highest value in the Sort by column (the first value column when none). 0 = all rows. With the Period field, use this instead of a Top N filter.",
+        value: 0
+    });
+
+    topNBySize = new formattingSettings.ToggleSwitch({
+        name: "topNBySize",
+        displayName: "Top N by size",
+        description: "Rank by size regardless of sign, so large negative amounts (write-downs) are included.",
+        value: false
+    });
+
     name: string = "table";
     displayName: string = "Table";
     slices: Array<FormattingSettingsSlice> = [
         this.title, this.fontSize, this.showKeyColumns, this.showCategory, this.categories, this.categoryHeader, this.commentHeader, this.colorCategories,
-        this.sortColumn, this.sortDirection
+        this.sortColumn, this.sortDirection, this.topN, this.topNBySize
     ];
 }
 

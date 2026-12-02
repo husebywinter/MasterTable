@@ -72,6 +72,8 @@ if (DRIFT) {
     <option value="2026-09-30">30.09.2026</option><option value="">(ingen dato)</option></select></label>`);
   setTimeout(() => document.getElementById("statusdate").addEventListener("change", () => update()), 0);
 }
+const PERIOD = location.search.includes("period");
+const PERIOD_MONTHS = [202512, 202601, 202602, 202603, 202604, 202605, 202606, 202607, 202608, 202609, 202610, 202611];
 // Detail values (WIP age buckets): split of an amount, different per month/customer
 const DETAIL_LABELS = ["Gross WIP 0-30 Days", "Gross WIP 31-60 Days", "Gross WIP 61-90 Days", "Gross WIP 91+ Days", "Gross WIP", "Net On Account"];
 function details(amount, seed) {
@@ -136,7 +138,7 @@ function driftDataView() {
   const m = date ? date.getFullYear() * 100 + date.getMonth() + 1 : 202611;
   const i = m === 202611 ? 0 : m === 202610 ? 1 : 2;
   // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
-  const prev = no => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < m && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
+  const prev = (no, mm = m) => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < mm && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
   // DAX-like [Historikk]: months <= status month, "month␟time␟user␟amount␟category␟comment" joined by ␞
   // ?emptyhist: [Historikk] returns blank (the timeline then comes from Revisions)
   const hist = no => location.search.includes("emptyhist") ? null : Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
@@ -149,9 +151,25 @@ function driftDataView() {
     .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), revs(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null, cached.get(m + "|" + no)?.modifiedBy ?? null,
       ...details(w[i], m + no).map(d => d.value)])
     .sort((a, b) => b[2] - a[2]);
+  // ?period: Period field = Dato[ÅrMåned]; one row per customer and month (Dec 2025 - Nov 2026), Top N in the visual
+  if (PERIOD) {
+    cols.push({ displayName: "ÅrMåned", queryName: "Dato.ÅrMåned", roles: { period: true }, rolesIndex: { period: [0] }, type: { integer: true, numeric: true } });
+    rows.length = 0;
+    const extra = [[100170, "Telenor", [480000]], [100177, "Posten", [455000]]];
+    for (const pm of PERIOD_MONTHS) {
+      const y = Math.floor(pm / 100), mo = pm % 100, last = new Date(y, mo, 0);
+      for (const [no, name, w] of [...customers, ...extra]) {
+        const wip = Math.round(w[0] * (0.75 + 0.25 * Math.sin((pm % 100 + no) / 2)) / 1000) * 1000;
+        const s = cached.get(pm + "|" + no);
+        rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), prev(no, pm), hist(no), revs(no), "ola@firma.no",
+          s ? "2026-12-01T09:01:00.000Z" : null, s?.modifiedBy ?? null, ...details(wip, pm + no).map(d => d.value), pm]);
+      }
+    }
+  }
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject() },
+      table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
+        ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject(), detailsText: "WIP details" },
       history: { show: !location.search.includes("nohist") } } },
     table: { columns: cols, rows } }];

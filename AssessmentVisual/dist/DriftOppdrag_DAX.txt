@@ -1,5 +1,5 @@
 // ============================================================
-// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.9.0
+// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.10.0
 //
 // Bytt ut før bruk:
 //   Kunde[Kundenummer]  -> kolonnen du bruker som Radnøkkel i visualen
@@ -168,6 +168,32 @@ RETURN
 Bruker = USERPRINCIPALNAME ()
 
 
+// ── 4b. Period: år og måned velges i visualen (v1.10) ─────────────────────
+// Legg månedskolonnen i feltet «Period», f.eks. Dato[ÅrMåned] (tall 202611)
+// eller en dato per måned (f.eks. Dato[Månedsstart]). Visualen får da én rad per
+// kunde og måned, viser Year og Month øverst, og historikken får tall for alle
+// måneder fra desember i fjor (også måneder uten kommentar).
+//
+// Bytt da ut [Statusdato] med denne. ALLSELECTED ( Kunde ) fjerner bare kunden,
+// så hver måned får sin egen rapportdato. Tom når beløpet er tomt, så Power BI
+// ikke sender alle kunder x alle måneder.
+//
+// Statusdato =
+// IF (
+//     NOT ISBLANK ( [WIP] ),
+//     CALCULATE ( [MaxDate], ALLSELECTED ( Kunde ) )
+// )
+//
+// I tillegg:
+//   - Fjern Topp N-filteret på visualen (det regnes over alle månedene samlet).
+//     Bruk Format › Table › Top N rows = 10 og Sort by = beløpskolonnen.
+//     Opp- og nedskrivninger: slå på Top N by size.
+//   - Datofilteret på siden bestemmer hvilke måneder som kan velges. La det
+//     omfatte minst desember i fjor og ut inneværende år, eller slå av
+//     filtreringen fra slicer til visual (Format › Edit interactions).
+//   - Mål 2, 3, 3b, 3c og 3d er uendret.
+
+
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
 // Brukes bare i Topp N-filteret på den siden, så store nedskrivninger
 // (negative tall) også kommer med. Vis det vanlige målet i tabellen.
@@ -179,6 +205,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 // Felt i visualen per side
 //
 //   Radnøkkel           Kunde[Kundenummer]
+//   Period              Dato[ÅrMåned]         (valgfritt, se 4b)
 //   Infokolonner        Kundenavn
 //   Verdier             [WIP]                (per side: beløpsmålet)
 //                       [Endret], [Endret av] (valgfritt)

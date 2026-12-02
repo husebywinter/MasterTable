@@ -22,7 +22,8 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, Revision, buildTimeline, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
+import { HistoryEntry, MonthValue, Revision, buildTimeline, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
+import { latestInYear, periodKey, periodMonths, periodYears, pickPeriod, topN, yearWindow } from "./periods";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -44,6 +45,8 @@ const WEB_ACCESS: Record<number, WebAccessStatus> = {
     [powerbi.PrivilegeStatus.DisabledByAdmin]: "DisabledByAdmin"
 };
 
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 interface ColumnIndex {
     keys: number[];
     shown: number[];
@@ -58,6 +61,7 @@ interface ColumnIndex {
     previous: number;
     history: number;
     revisions: number;
+    period: number;
     /** Key and info columns among the visible ones (the row label in the history panel). */
     labelCount: number;
 }
@@ -127,7 +131,17 @@ export class Visual implements IVisual {
     private readonly format: ValueFormat;
     /** History timeline: raw Historikk value and row label per row id, and the row shown. */
     private readonly historyEl: HTMLElement;
-    private historyRows = new Map<string, { label: string; value: unknown; revisions: unknown }>();
+    private historyRows = new Map<string, { label: string; value: unknown; revisions: unknown; customer: string }>();
+    /** Customer (row key without the month) whose history is shown, so it stays open when the month changes. */
+    private historyCustomer: string | null = null;
+    /** Period field: months in the data, the chosen month, and each customer's values per month. */
+    private periods: number[] = [];
+    private selectedPeriod: number | null = null;
+    private monthly = new Map<string, Map<number, MonthValue>>();
+    private lastDataView: DataView | undefined;
+    private readonly periodEl: HTMLElement;
+    private readonly yearSel: HTMLSelectElement;
+    private readonly monthSel: HTMLSelectElement;
     private historyId: string | null = null;
     /** Month (YYYYMM) whose revisions are shown under the timeline. */
     private revMonth: number | null = null;
@@ -172,7 +186,27 @@ export class Visual implements IVisual {
             this.applyColumnFlags();
             this.render();
         });
-        top.append(this.titleEl, this.detailsBtn);
+        // Year and Month (Period field): pick the reporting month inside the visual
+        this.periodEl = document.createElement("div");
+        this.periodEl.className = "at-period";
+        this.periodEl.style.display = "none";
+        const pick = (label: string) => {
+            const l = document.createElement("label");
+            const t = document.createElement("span");
+            t.textContent = label;
+            const s = document.createElement("select");
+            s.setAttribute("aria-label", label);
+            l.append(t, s);
+            this.periodEl.appendChild(l);
+            return s;
+        };
+        this.yearSel = pick("Year");
+        this.monthSel = pick("Month");
+        this.yearSel.addEventListener("change", () =>
+            this.choosePeriod(latestInYear(this.periods, Number(this.yearSel.value), this.selectedPeriod !== null ? this.selectedPeriod % 100 : undefined)));
+        this.monthSel.addEventListener("change", () =>
+            this.choosePeriod(Number(this.yearSel.value) * 100 + Number(this.monthSel.value)));
+        top.append(this.titleEl, this.periodEl, this.detailsBtn);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -330,12 +364,43 @@ export class Visual implements IVisual {
             .map((i, col) => ({ c: cols[i], col }))
             .filter(x => x.c.roles?.values)
             .map(x => ({ id: x.c.queryName ?? x.c.displayName, header: x.c.displayName, col: x.col }));
-        const rows = dataView.table.rows;
+        this.lastDataView = dataView;
+        let rows = dataView.table.rows;
+        const customerOf = (row: powerbi.DataViewTableRow) => rowId(idx.keys.map(i => keyText(row[i] as PrimitiveValue)));
+        const detailsOf = (row: powerbi.DataViewTableRow) => idx.detailValues.length
+            ? idx.detailValues.map(i => ({ label: cols[i].displayName, value: Visual.amount(row[i] as PrimitiveValue) }))
+            : undefined;
+        // Period field: every customer x month comes in; the table shows the chosen month
+        this.monthly = new Map();
+        if (idx.period >= 0) {
+            const months = rows.map(r => periodKey(Visual.cell(r[idx.period])));
+            this.periods = Array.from(new Set(months.filter((m): m is number => m !== null))).sort((a, b) => a - b);
+            this.selectedPeriod = pickPeriod(this.periods, this.selectedPeriod);
+            rows.forEach((r, i) => {
+                const m = months[i];
+                if (m === null) return;
+                const k = customerOf(r);
+                const map = this.monthly.get(k) ?? new Map<number, MonthValue>();
+                map.set(m, {
+                    amount: idx.snapshot >= 0 ? Visual.amount(r[idx.snapshot] as PrimitiveValue) : null,
+                    details: detailsOf(r) ?? [],
+                    date: idx.statusDate >= 0 ? toDate(r[idx.statusDate]) : null
+                });
+                this.monthly.set(k, map);
+            });
+            rows = rows.filter((_, i) => months[i] === this.selectedPeriod);
+        } else {
+            this.periods = [];
+            this.selectedPeriod = null;
+        }
+        const rank = Visual.rankColumn(cols, dataView.metadata?.objects?.table?.sortColumn);
+        if (rank >= 0) rows = topN(rows, this.settings.tableCard.topN.value, r => Visual.amount(r[rank] as PrimitiveValue), this.settings.tableCard.topNBySize.value);
         this.hasHistoryField = idx.history >= 0;
         this.hasRevisionsField = idx.revisions >= 0;
         this.snapshotHeader = idx.snapshot >= 0 ? cols[idx.snapshot].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
-        const month = this.statusMonth !== null ? [String(this.statusMonth)] : [];
+        const monthOfRows = this.selectedPeriod ?? this.statusMonth;
+        const month = monthOfRows !== null ? [String(monthOfRows)] : [];
         const source: SourceRow[] = rows.map(row => ({
             keys: [...month, ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))],
             cells: idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i])),
@@ -345,14 +410,20 @@ export class Visual implements IVisual {
             comment: Visual.text(row[idx.comment]),
             amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
             snapshotDate: idx.statusDate >= 0 ? this.statusIso : undefined,
-            details: idx.detailValues.length ? idx.detailValues.map(i => ({ label: cols[i].displayName, value: Visual.amount(row[i] as PrimitiveValue) })) : undefined,
+            details: detailsOf(row),
             previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
         }));
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
             label: r.cells.slice(0, idx.labelCount).join(" · "),
             value: idx.history >= 0 ? rows[i][idx.history] : null,
-            revisions: idx.revisions >= 0 ? rows[i][idx.revisions] : null
+            revisions: idx.revisions >= 0 ? rows[i][idx.revisions] : null,
+            customer: customerOf(rows[i])
         }]));
+        // The open history follows the customer to the chosen month
+        if (this.historyCustomer !== null) {
+            const hit = source.findIndex((_, i) => customerOf(rows[i]) === this.historyCustomer);
+            if (hit >= 0) this.historyId = rowId(source[hit].keys);
+        }
         const overlaid = applySaved(source, this.saved);
         this.noteStale(overlaid);
         this.user = idx.user >= 0 ? rows.map(r => Visual.text(r[idx.user])).find(Boolean) ?? null : null;
@@ -455,8 +526,49 @@ export class Visual implements IVisual {
             previous: byRole("previousComment")[0] ?? -1,
             history: byRole("history")[0] ?? -1,
             revisions: byRole("revisions")[0] ?? -1,
+            period: byRole("period")[0] ?? -1,
             labelCount: keys.length + details.length
         };
+    }
+
+    /** Top N ranks by the Sort by column (matched by queryName), else the first value column; -1 when none. */
+    private static rankColumn(cols: DataViewMetadataColumn[], sortId: unknown): number {
+        const values = cols.map((c, i) => ({ c, i })).filter(x => x.c.roles?.values);
+        const hit = values.find(x => (x.c.queryName ?? x.c.displayName) === sortId) ?? values[0];
+        return hit ? hit.i : -1;
+    }
+
+    /** Year or Month changed: show that month (edits for the other month are kept and saved with it). */
+    private choosePeriod(month: number | null): void {
+        if (month === null || month === this.selectedPeriod || !this.lastDataView) {
+            this.renderPeriod();
+            return;
+        }
+        this.selectedPeriod = month;
+        this.revMonth = null;
+        this.loadData(this.lastDataView);
+        this.render();
+    }
+
+    /** Fills Year and Month from the months in the data. */
+    private renderPeriod(): void {
+        const show = this.periods.length > 0 && this.selectedPeriod !== null;
+        this.periodEl.style.display = show ? "" : "none";
+        if (!show) return;
+        const year = Math.floor(this.selectedPeriod / 100);
+        const fill = (sel: HTMLSelectElement, items: Array<[string, string]>, value: string) => {
+            if (sel.options.length !== items.length || items.some(([v], i) => sel.options[i].value !== v)) {
+                sel.replaceChildren(...items.map(([v, t]) => {
+                    const o = document.createElement("option");
+                    o.value = v;
+                    o.textContent = t;
+                    return o;
+                }));
+            }
+            sel.value = value;
+        };
+        fill(this.yearSel, periodYears(this.periods).map(y => [String(y), String(y)]), String(year));
+        fill(this.monthSel, periodMonths(this.periods, year).map(m => [String(m), MONTH_NAMES[m - 1]]), String(this.selectedPeriod % 100));
     }
 
     /** Reads the Statusdato measure (same value on every row) and shows it in the toolbar. */
@@ -854,6 +966,8 @@ export class Visual implements IVisual {
 
     private render(): void {
         this.applyToolbar();
+        this.renderPeriod();
+        this.table.setSelected(this.historyId);
         const t = this.settings.tableCard;
         const categories = parseCategories(t.categories.value);
         this.updateFilterOptions(categories);
@@ -900,6 +1014,7 @@ export class Visual implements IVisual {
     private toggleHistory(id: string | null): void {
         if (!this.historyEnabled()) return;
         this.historyId = id === null || this.historyId === id ? null : id;
+        this.historyCustomer = this.historyId !== null ? this.historyRows.get(this.historyId)?.customer ?? null : null;
         this.revMonth = null;
         this.openQuarters.clear();
         this.table.setSelected(this.historyId);
@@ -912,6 +1027,7 @@ export class Visual implements IVisual {
         const row = this.historyId !== null ? this.historyRows.get(this.historyId) : undefined;
         if (!row && this.historyId !== null) {
             this.historyId = null;
+            this.historyCustomer = null;
             this.table.setSelected(null);
         }
         if (!this.historyEnabled() || !this.model || this.model.isEmpty) {
@@ -931,8 +1047,12 @@ export class Visual implements IVisual {
         const h = this.settings.historyCard;
         const allRevisions = parseRevisions(row.revisions);
         // The timeline uses every version (to know which months are cleared); lists and counts follow "Hide removed"
+        // With the Period field: every month from December the year before up to the chosen month;
+        // months without a comment take the values from the report
+        const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
+        const fill = span ? { ...span, values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
         const entries = fillReportDates(
-            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, this.hideRemoved), allRevisions);
+            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, this.hideRemoved, fill), allRevisions);
         const revisions = new Map(allRevisions);
         if (this.hideRemoved) {
             revisions.forEach((revs, month) => {
@@ -996,7 +1116,9 @@ export class Visual implements IVisual {
         }
         const track = document.createElement("ol");
         track.className = "at-history-track";
-        for (const item of groupOlder(entries, h.recentMonths.value)) {
+        // The year's months are always single points; only older comments are grouped by quarter
+        const recent = span ? entries.filter(e => e.month >= span.from).length : h.recentMonths.value;
+        for (const item of groupOlder(entries, recent)) {
             if (item.kind === "month") {
                 track.appendChild(this.historyItem(item.entry, label, revCount(item.entry.month)));
                 continue;
@@ -1189,7 +1311,7 @@ export class Visual implements IVisual {
 
     private historyItem(e: HistoryEntry, label: string, revCount = 0): HTMLLIElement {
         const li = document.createElement("li");
-        li.className = [e.latest ? "latest" : "", e.removed ? "removed" : ""].filter(Boolean).join(" ");
+        li.className = [e.latest ? "latest" : "", e.removed ? "removed" : "", e.noComment ? "nocomment" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
         // "Status Nov 26 · 30.11": the month the comment is for, and the report date it was written against
@@ -1245,6 +1367,10 @@ export class Visual implements IVisual {
             const chip = document.createElement("span");
             chip.className = "at-history-chip";
             chip.textContent = `${label ? label + " " : ""}${this.format.format(e.amount, "#,0")}`;
+            if (e.noComment) {
+                chip.classList.add("report");
+                chip.title = "From the report – no comment saved for this month";
+            }
             if (e.delta) {
                 const d = document.createElement("span");
                 d.className = e.delta > 0 ? "up" : "down";
@@ -1264,7 +1390,7 @@ export class Visual implements IVisual {
         if (bar) li.appendChild(bar);
         const text = document.createElement("div");
         text.className = "at-history-text";
-        text.textContent = e.comment ?? "";
+        text.textContent = e.noComment ? "No comment submitted" : e.comment ?? "";
         li.appendChild(text);
         return li;
     }
@@ -1338,7 +1464,7 @@ export class Visual implements IVisual {
         if (e.removed || !e.details.length || n === 0 || total <= 0) return null;
         const colors = this.barColors();
         const bar = document.createElement("div");
-        bar.className = "at-bar";
+        bar.className = "at-bar" + (e.noComment ? " report" : "");
         const fill = document.createElement("div");
         fill.className = "at-bar-fill";
         parts.forEach((d, i) => {
