@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.12.3.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.13.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.12.3.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.13.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -117,7 +117,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   Tidslinjen starter alltid helt til høyre (nyeste). Er det flere måneder enn det er plass til, blar **‹ ›** i hjørnet bakover og fremover.
 
-  **Kortene (v1.11):** hver måned viser «Dec 2026» (nyeste merket «Latest»), «Total WIP 31.12», beløpet med endringen fra måneden før på samme linje (prosent vises når musepekeren holdes over endringen, v1.12.3) (valuta etter beløpet kan settes i *Format › History › Currency*, tom som standard), aldersstolpen for måneden og for måneden før (dempet) til sammenligning, kategori, kommentaren (to linjer; hele teksten når musepekeren holdes over) og «torw · submitted 2 Dec, 12:34». Tannhjulet (*Hide revisions*, *Hide removed*) ligger nederst til venstre i tidslinjen, foran den eldste måneden; scroll helt til venstre for å finne det (v1.12.3).
+  **Kortene (v1.11):** hver måned viser «Dec 2026» (nyeste merket «Latest»), «Total WIP 31.12», beløpet med endringen fra måneden før på samme linje (prosent vises når musepekeren holdes over endringen, v1.12.3) (valuta etter beløpet kan settes i *Format › History › Currency*, tom som standard), aldersstolpen for måneden og for måneden før (dempet) til sammenligning, kategori, kommentaren (to linjer; hele teksten når musepekeren holdes over) og «torw · submitted 2 Dec, 12:34». **Verdiene (v1.13):** med feltet Period viser historikken for alle måneder Total WIP og aldersfordelingen fra målene i rapporten, også for måneder med kommentar (ikke snapshotet som ble lagret med kommentaren). Snapshotet brukes bare for en måned rapporten ikke har tall for (f.eks. eldre kvartaler utenfor datofilteret). **Hele året (v1.13):** knappen ▴ ved «Latest» på kortet for måneden tabellen viser åpner en liste over hele visualet med alle månedene fra desember året før, nyeste øverst: måned, Total WIP, endring, aldersfordelingen som stablet stolpe (lengden følger Total WIP; hold musepekeren over for beløpene) og kommentaren med hvem og når. Måneder uten kommentar viser «No comment submitted» i grått. ▾ eller Esc lukker listen. Tannhjulet (*Hide revisions*, *Hide removed*) ligger nederst til venstre i tidslinjen, foran den eldste måneden; scroll helt til venstre for å finne det (v1.12.3).
 
   **Breakdown (v1.9, valgfritt):** verdiene i **Detail values** (f.eks. Gross WIP 0-30 / 31-60 / 61-90 / 91+ Days, Gross WIP, Net On Account) lagres sammen med kommentaren (`DetailsAtComment`). I historikken vises de første fire som en tynn stolpe under beløpet (grønn, gul, oransje, rød). Hold musepekeren over stolpen for å se alle verdiene og Total WIP nederst. Antall verdier i stolpen og fargene endres under *Format › History* (*Breakdown bar values*, *Bar color 1-4*). Krever [`DriftOppdrag_Details_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Details_SQL.txt), Refresh Preview i Power Query og de nye målene `[Historikk]` og `[Revisjoner]`. Kommentarer lagret før dette har ingen stolpe.
 
@@ -163,7 +163,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.12.3.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.13.0.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 

@@ -9,6 +9,7 @@
 @conflict-bg: #fde7e9;
 
 .assessment-visual {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -452,3 +453,36 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &::before { content: none; }
     .at-history-settings { margin-left: -4px; }
 }
+
+/* v1.13: the year list covers the whole visual (▴ on the Latest card) */
+.assessment-visual .at-year-btn {
+    margin-left: 6px; width: 22px; height: 18px; padding: 0; font: inherit; font-size: 12px; line-height: 1;
+    border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel; cursor: pointer;
+    &:hover { background: #eef4fb; border-color: @sel; }
+    &.open { margin-left: auto; }
+}
+.assessment-visual .at-year {
+    position: absolute; inset: 0; z-index: 10; background: #fff; overflow: auto;
+    padding: 8px 12px 10px; box-sizing: border-box; font-size: 12px;
+}
+.at-year-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; position: sticky; top: -8px; background: #fff; padding: 4px 0; z-index: 1; }
+.at-year-grid {
+    display: grid; grid-template-columns: 74px 96px 100px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
+    column-gap: 14px; align-items: center;
+}
+.at-year-hd { color: @muted; font-size: 11px; padding: 4px 0; border-bottom: 1px solid @head-border; }
+.at-year-hd:nth-child(2) { text-align: right; }
+.at-year-cell { padding: 5px 0; border-bottom: 1px solid #f3f2f1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
+.at-year-cell.now { background: #f5f9fd; }
+.at-year-cell.mon { font-weight: 600; }
+.at-year-cell.mon.now { box-shadow: inset 2px 0 0 @sel; padding-left: 6px; }
+.at-year-cell.num { justify-content: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.at-year-cell.chg .at-hc-delta { margin-left: 0; }
+.at-year-track { width: 100%; padding: 3px 0; cursor: default; }
+.at-year-fill { display: flex; gap: 1px; height: 12px; border-radius: 3px; overflow: hidden; span { display: block; } &.plain { background: #c8c6c4; } }
+.at-year-cell.com { flex-direction: column; align-items: flex-start; justify-content: center; }
+.at-year-text { line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+.at-year-cell.rep .at-year-text { color: @muted; font-style: italic; }
+.at-year-foot { color: @muted; font-size: 10.5px; }
+.at-year-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: @muted; font-size: 11px;
+    span { display: inline-flex; align-items: center; gap: 4px; } }

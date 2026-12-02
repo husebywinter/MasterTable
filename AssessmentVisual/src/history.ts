@@ -316,6 +316,14 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
             }
             if (++mo > 12) { mo = 1; y++; }
         }
+        // v1.13: every month shows the report's values (the measures), also months with a comment;
+        // the snapshot saved with the comment is used only for a month the report has no values for
+        byMonth.forEach((e, m) => {
+            const v = fill.values.get(m);
+            if (!v || e.removed || e.noComment) return;
+            const end = new Date(Math.floor(m / 100), m % 100, 0);
+            byMonth.set(m, { ...e, amount: v.amount, details: v.details, snapshotDate: v.date ?? end, assumedDate: false });
+        });
     }
     let all = Array.from(byMonth.values()).sort((a, b) => a.month - b.month);
     if (hideRemoved) all = all.filter(e => !e.removed);

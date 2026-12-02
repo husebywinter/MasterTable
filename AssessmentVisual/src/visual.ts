@@ -159,6 +159,10 @@ export class Visual implements IVisual {
     private hideRevisions = true;
     /** The history's settings menu (gear) is open. */
     private historyMenuOpen = false;
+    /** The year list (v1.13): every month of the year, newest first, over the whole visual. */
+    private yearOpen = false;
+    private yearData: { who: string; from: number; to: number; label: string; entries: HistoryEntry[] } | null = null;
+    private readonly yearEl: HTMLElement;
     /** Tooltip for the breakdown bar (fixed, so the history panel does not clip it). */
     private readonly tipEl: HTMLElement;
     private hasHistoryField = false;
@@ -247,11 +251,22 @@ export class Visual implements IVisual {
         this.historyEl.className = "at-history";
         this.historyEl.style.display = "none";
         root.appendChild(this.historyEl);
+        this.yearEl = document.createElement("div");
+        this.yearEl.className = "at-year";
+        this.yearEl.style.display = "none";
+        root.appendChild(this.yearEl);
         this.tipEl = document.createElement("div");
         this.tipEl.className = "at-bar-tip";
         this.tipEl.setAttribute("role", "tooltip");
         this.tipEl.style.display = "none";
         root.appendChild(this.tipEl);
+        // Esc closes the year list
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && this.yearOpen) {
+                this.yearOpen = false;
+                this.renderYear();
+            }
+        });
         // A click outside the gear menu closes it
         document.addEventListener("click", e => {
             if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
@@ -948,13 +963,21 @@ export class Visual implements IVisual {
         this.historyId = id === null || this.historyId === id ? null : id;
         this.historyCustomer = this.historyId !== null ? this.historyRows.get(this.historyId)?.customer ?? null : null;
         this.revMonth = null;
+        this.yearOpen = false;
         this.openQuarters.clear();
         this.table.setSelected(this.historyId);
         this.renderHistory();
     }
 
-    /** Draws the timeline for the selected row from the current data (so it follows a save + refresh). */
+    /** Draws the timeline for the selected row, and the year list when it is open. */
     private renderHistory(): void {
+        this.yearData = null;
+        this.renderTimeline();
+        this.renderYear();
+    }
+
+    /** Draws the timeline for the selected row from the current data (so it follows a save + refresh). */
+    private renderTimeline(): void {
         const el = this.historyEl;
         const row = this.historyId !== null ? this.historyRows.get(this.historyId) : undefined;
         if (!row && this.historyId !== null) {
@@ -994,6 +1017,10 @@ export class Visual implements IVisual {
             });
         }
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
+        if (span) {
+            this.yearData = { who: row.label, from: span.from, to: span.current, label,
+                entries: entries.filter(e => e.month >= span.from && e.month <= span.current && !e.removed) };
+        }
         if (this.hideRevisions || (this.revMonth !== null && !revisions.has(this.revMonth))) this.revMonth = null;
         const revCount = (month: number) => this.hideRevisions ? 0 : revisions.get(month)?.length ?? 0;
         const byMonth = new Map<number, HistoryEntry>();
@@ -1278,6 +1305,21 @@ export class Visual implements IVisual {
             tag.className = "at-history-tag";
             tag.textContent = "Latest";
             month.appendChild(tag);
+            if (this.yearData && this.yearData.entries.length) {
+                // ▴ opens the year list over the whole visual
+                const up = document.createElement("button");
+                up.type = "button";
+                up.className = "at-year-btn";
+                up.textContent = "▴";
+                up.title = "Show the whole year (newest first)";
+                up.setAttribute("aria-label", up.title);
+                up.addEventListener("click", ev => {
+                    ev.stopPropagation();
+                    this.yearOpen = true;
+                    this.renderYear();
+                });
+                month.appendChild(up);
+            }
         }
         li.append(dot, month);
 
@@ -1292,13 +1334,6 @@ export class Visual implements IVisual {
             date.title = e.assumedDate ? `Report date not saved – end of month (${full}) shown` : `Report date ${full}`;
         }
         as.appendChild(date);
-        if (e.noComment && e.amount !== null) {
-            const src = document.createElement("span");
-            src.className = "at-hc-source";
-            src.textContent = " · from report";
-            src.title = "No comment saved for this month: the values come from the report, not a snapshot";
-            as.appendChild(src);
-        }
         if (!e.removed) {
             const amount = document.createElement("div");
             amount.className = "at-hc-amount";
@@ -1454,6 +1489,136 @@ export class Visual implements IVisual {
         return [h.color1, h.color2, h.color3, h.color4].map(c => c.value?.value || "#a19f9d");
     }
 
+    /**
+     * The year list over the whole visual: one row per month from December the year
+     * before to the month shown, newest first, with the amount, the change, the age
+     * split as a stacked bar (length = amount) and the comment.
+     */
+    private renderYear(): void {
+        const el = this.yearEl;
+        const data = this.yearData;
+        if (!this.yearOpen || !data) {
+            if (!data) this.yearOpen = false;
+            el.style.display = "none";
+            el.replaceChildren();
+            return;
+        }
+        this.tipEl.style.display = "none";
+        el.replaceChildren();
+        el.style.display = "";
+        const head = document.createElement("div");
+        head.className = "at-year-head";
+        const title = document.createElement("strong");
+        title.textContent = "Comment history";
+        const who = document.createElement("span");
+        who.className = "at-history-row";
+        who.textContent = `${data.who} · ${longMonth(data.from)} – ${longMonth(data.to)}`;
+        const down = document.createElement("button");
+        down.type = "button";
+        down.className = "at-year-btn open";
+        down.textContent = "▾";
+        down.title = "Back to the table (Esc)";
+        down.setAttribute("aria-label", down.title);
+        down.addEventListener("click", () => {
+            this.yearOpen = false;
+            this.renderYear();
+        });
+        head.append(title, who, down);
+        el.appendChild(head);
+
+        const n = this.barSegmentCount();
+        const colors = this.barColors();
+        const max = Math.max(1, ...data.entries.map(e => Math.max(e.amount ?? 0, 0)));
+        const grid = document.createElement("div");
+        grid.className = "at-year-grid";
+        for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment"]) {
+            const c = document.createElement("div");
+            c.className = "at-year-hd";
+            c.textContent = t;
+            grid.appendChild(c);
+        }
+        const rows = [...data.entries].reverse();
+        rows.forEach(e => {
+            const cls = (extra: string) => ["at-year-cell", extra, e.month === data.to ? "now" : "", e.noComment ? "rep" : ""].filter(Boolean).join(" ");
+            const cell = (extra: string) => {
+                const c = document.createElement("div");
+                c.className = cls(extra);
+                grid.appendChild(c);
+                return c;
+            };
+            cell("mon").textContent = longMonth(e.month);
+            cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "–";
+            const chg = cell("chg");
+            if (e.delta && e.amount !== null) {
+                const before = e.amount - e.delta;
+                const chip = document.createElement("span");
+                chip.className = "at-hc-delta " + (e.delta > 0 ? "up" : "down");
+                chip.textContent = `${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}`;
+                if (before !== 0) chip.title = this.percent(e.delta / Math.abs(before));
+                chg.appendChild(chip);
+            }
+            const barCell = cell("bar");
+            const parts = e.details.slice(0, n).filter(d => (d.value ?? 0) > 0);
+            const amount = Math.max(e.amount ?? 0, 0);
+            if (amount > 0 || parts.length) {
+                const track = document.createElement("div");
+                track.className = "at-year-track";
+                const fill = document.createElement("div");
+                fill.className = "at-year-fill";
+                fill.style.width = `${Math.max(2, (amount || parts.reduce((s, d) => s + (d.value ?? 0), 0)) / max * 100)}%`;
+                if (parts.length) {
+                    e.details.slice(0, n).forEach((d, i) => {
+                        if ((d.value ?? 0) <= 0) return;
+                        const s = document.createElement("span");
+                        s.style.flex = String(d.value);
+                        s.style.background = colors[i];
+                        fill.appendChild(s);
+                    });
+                } else {
+                    fill.classList.add("plain");
+                }
+                track.appendChild(fill);
+                if (e.details.length) {
+                    track.addEventListener("mouseenter", () => this.showBarTip(fill, e.details, n, data.label, e.amount));
+                    track.addEventListener("mouseleave", () => { this.tipEl.style.display = "none"; });
+                }
+                barCell.appendChild(track);
+            }
+            const com = cell("com");
+            const text = document.createElement("div");
+            text.className = "at-year-text";
+            text.textContent = e.noComment ? "No comment submitted" : e.comment ?? "";
+            com.appendChild(text);
+            const foot: string[] = [];
+            if (e.by) foot.push(e.by.split("@")[0]);
+            if (e.at) foot.push(`submitted ${shortDateTime(e.at)}`);
+            if (foot.length) {
+                const f = document.createElement("div");
+                f.className = "at-year-foot";
+                f.textContent = foot.join(" · ");
+                com.appendChild(f);
+            }
+        });
+        el.appendChild(grid);
+
+        // Legend: the age buckets from the detail values
+        const names = data.entries.find(e => e.details.length)?.details.slice(0, n).map(d => d.label) ?? [];
+        if (names.length) {
+            const lg = document.createElement("div");
+            lg.className = "at-year-legend";
+            names.forEach((name, i) => {
+                const s = document.createElement("span");
+                s.append(this.swatch(colors[i]), document.createTextNode(name));
+                lg.appendChild(s);
+            });
+            const rep = document.createElement("span");
+            rep.className = "rep";
+            rep.textContent = "Amounts and age split from the report";
+            lg.appendChild(rep);
+            el.appendChild(lg);
+        }
+    }
+
     private barSegmentCount(): number {
         return Math.min(Math.max(Math.round(this.settings.historyCard.barSegments.value) || 0, 0), 4);
     }
@@ -1476,7 +1641,7 @@ export class Visual implements IVisual {
         if (e.removed || !e.details.length || n === 0 || total <= 0) return null;
         const colors = this.barColors();
         const bar = document.createElement("div");
-        bar.className = "at-bar" + (e.noComment ? " report" : "") + (previous ? " prev" : "");
+        bar.className = "at-bar" + (previous ? " prev" : "");
         const fill = document.createElement("div");
         fill.className = "at-bar-fill";
         parts.forEach((d, i) => {

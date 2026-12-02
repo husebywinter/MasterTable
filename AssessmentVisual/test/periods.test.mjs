@@ -56,9 +56,12 @@ assert.deepEqual(topN(rows, 4, r => r[1]).map(r => r[0]), ["a", "b", "d", "e"]);
     assert.equal(feb.amount, null, "no data: no amount");
     assert.equal(feb.snapshotDate.getMonth(), 1, "end of February");
     const mar = t.find(e => e.month === 202603);
-    assert.equal(mar.noComment, undefined, "a comment month keeps its snapshot");
-    assert.equal(mar.amount, 300);
-    assert.equal(mar.delta, 300 - 250, "delta across report values");
+    assert.equal(mar.noComment, undefined, "a comment month is not marked as without comment");
+    assert.equal(mar.comment, "march", "the comment is kept");
+    assert.equal(mar.amount, 310, "a comment month shows the report's value, not the snapshot (300)");
+    assert.equal(mar.delta, 310 - 250, "delta across report values");
+    // A comment month the report has no values for keeps its snapshot
+    assert.equal(t.find(e => e.month === 202507).amount, 100);
     assert.equal(t[t.length - 1].latest, true);
     assert.equal(t.some(e => e.month === 202612), false, "nothing after the chosen month");
     // max smaller than the window: the window is still kept whole
