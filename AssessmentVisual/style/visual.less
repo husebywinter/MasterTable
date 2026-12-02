@@ -373,8 +373,34 @@ table.at-table {
     font-weight: 400; white-space: nowrap;
     label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
 }
-.at-bar { width: 100%; max-width: 160px; padding: 4px 0; margin-top: 4px; cursor: default; }
-.at-bar-fill { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: #f3f2f1; }
+.at-bar { padding: 2px 0; cursor: default; min-width: 0; }
+.at-bar-fill { display: flex; gap: 2px; height: 5px; span { border-radius: 3px; min-width: 2px; } }
+.at-bar.prev .at-bar-fill { opacity: 0.45; }
+.at-bars {
+    display: grid; grid-template-columns: auto 1fr; gap: 0 6px; align-items: center; margin-top: 4px; font-size: 10.5px;
+}
+.at-bars-month { font-weight: 600; color: @text; &.prev { font-weight: 400; color: @muted; } }
+.at-hc-label { display: flex; align-items: baseline; gap: 0 4px; color: @muted; margin-top: 2px; font-size: 11px; white-space: nowrap; }
+.at-hc-source { color: #a19f9d; }
+.at-hc-amount {
+    display: flex; flex-wrap: nowrap; align-items: baseline; gap: 5px; min-width: 0;
+    strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+}
+.at-hc-cur { color: @muted; font-size: 11px; }
+.at-hc-delta {
+    margin-left: auto; padding: 0 5px; border-radius: 3px; font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums;
+    &.up { background: #fdf3e7; color: #b35c00; }
+    &.down { background: #e9f5e9; color: #107c10; }
+}
+.at-hc-comment {
+    display: flex; gap: 5px; align-items: flex-start; margin-top: 5px; padding-top: 5px; border-top: 1px solid #edebe9;
+    .at-history-text { margin-top: 0; font-size: 12px; line-height: 1.35; }
+}
+.at-hc-icon { flex: none; width: 12px; height: 12px; margin-top: 2px; fill: none; stroke: @muted; stroke-width: 1.3; stroke-linejoin: round; }
+.at-hc-foot { color: @muted; font-size: 10.5px; margin: 2px 0 0 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-history-track li.removed .at-hc-comment .at-history-text { color: @error; font-style: italic; }
+.at-history-track li .at-history-month { font-size: 12.5px; display: flex; align-items: center; }
+.at-history-track li .at-history-chips { margin-top: 4px; }
 .at-bar-tip {
     position: fixed; z-index: 20; min-width: 200px; padding: 6px 8px; pointer-events: none;
     background: #fff; color: @text; border: 1px solid @head-border; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);

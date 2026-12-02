@@ -171,7 +171,7 @@ function driftDataView() {
       table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject(), detailsText: "WIP details" },
-      history: { show: !location.search.includes("nohist") } } },
+      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP" } } },
     table: { columns: cols, rows } }];
 }
 

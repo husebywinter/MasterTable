@@ -190,6 +190,14 @@ class HistoryCard extends FormattingSettingsCard {
         value: ""
     });
 
+    currency = new formattingSettings.TextInput({
+        name: "currency",
+        displayName: "Currency",
+        description: "Shown after the amount in the history, e.g. NOK. Empty (default) = none.",
+        placeholder: "NOK",
+        value: ""
+    });
+
     maxEntries = new formattingSettings.NumUpDown({
         name: "maxEntries",
         displayName: "Number of months",
@@ -218,7 +226,7 @@ class HistoryCard extends FormattingSettingsCard {
 
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries, this.recentMonths,
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.maxEntries, this.recentMonths,
         this.barSegments, this.color1, this.color2, this.color3, this.color4];
 }
 

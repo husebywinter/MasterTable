@@ -47,6 +47,15 @@ const WEB_ACCESS: Record<number, WebAccessStatus> = {
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** "Dec 2026" */
+const longMonth = (key: number) => `${MONTH_NAMES[(key % 100) - 1]} ${Math.floor(key / 100)}`;
+
+/** "2 Dec, 12:34" (with the year when it is not this year). */
+function shortDateTime(d: Date): string {
+    const year = d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : "";
+    return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}${year}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 interface ColumnIndex {
     keys: number[];
     shown: number[];
@@ -1064,6 +1073,8 @@ export class Visual implements IVisual {
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (this.hideRevisions || (this.revMonth !== null && !revisions.has(this.revMonth))) this.revMonth = null;
         const revCount = (month: number) => this.hideRevisions ? 0 : revisions.get(month)?.length ?? 0;
+        const byMonth = new Map<number, HistoryEntry>();
+        const prevOf = (m: number) => byMonth.get(m % 100 === 1 ? m - 89 : m - 1);
         this.tipEl.style.display = "none";
         // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)
         const oldTrack = el.querySelector<HTMLElement>(".at-history-track");
@@ -1114,20 +1125,21 @@ export class Visual implements IVisual {
             el.appendChild(empty);
             return;
         }
+        for (const e of entries) byMonth.set(e.month, e);
         const track = document.createElement("ol");
         track.className = "at-history-track";
         // The year's months are always single points; only older comments are grouped by quarter
         const recent = span ? entries.filter(e => e.month >= span.from).length : h.recentMonths.value;
         for (const item of groupOlder(entries, recent)) {
             if (item.kind === "month") {
-                track.appendChild(this.historyItem(item.entry, label, revCount(item.entry.month)));
+                track.appendChild(this.historyItem(item.entry, label, revCount(item.entry.month), prevOf(item.entry.month)));
                 continue;
             }
             const open = this.openQuarters.has(item.key);
             const q = this.quarterItem(item.key, item.label, item.entries.length, open);
             q.dataset.quarter = item.key;
             track.appendChild(q);
-            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revCount(e.month)));
+            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revCount(e.month), prevOf(e.month)));
         }
         el.appendChild(track);
         // Newest is on the right: show it first when the line is wider than the visual.
@@ -1309,90 +1321,150 @@ export class Visual implements IVisual {
         return box;
     }
 
-    private historyItem(e: HistoryEntry, label: string, revCount = 0): HTMLLIElement {
+    /**
+     * One month on the timeline: "Dec 2026" (Latest), "Total WIP 31.12", the amount with
+     * the change from the month before, the breakdown bars for this and the previous month,
+     * category, the comment and who submitted it.
+     */
+    private historyItem(e: HistoryEntry, label: string, revCount = 0, prev?: HistoryEntry): HTMLLIElement {
         const li = document.createElement("li");
         li.className = [e.latest ? "latest" : "", e.removed ? "removed" : "", e.noComment ? "nocomment" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
-        // "Status Nov 26 · 30.11": the month the comment is for, and the report date it was written against
         const month = document.createElement("div");
         month.className = "at-history-month";
-        month.appendChild(document.createTextNode("Status "));
+        const name = longMonth(e.month);
         if (revCount > 0) {
             // The month opens its revisions
             const link = document.createElement("button");
             link.type = "button";
             link.className = "at-history-link" + (this.revMonth === e.month ? " open" : "");
-            link.textContent = shortMonth(e.month);
+            link.textContent = name;
             link.title = `Show comment revisions (${revCount})`;
             link.addEventListener("click", () => this.toggleRevisions(e.month));
             month.appendChild(link);
         } else {
-            month.appendChild(document.createTextNode(shortMonth(e.month)));
-        }
-        if (e.snapshotDate) {
-            const d = document.createElement("span");
-            d.className = "at-history-date";
-            d.textContent = ` · ${String(e.snapshotDate.getDate()).padStart(2, "0")}.${String(e.snapshotDate.getMonth() + 1).padStart(2, "0")}`;
-            const full = keyText(e.snapshotDate).split("-").reverse().join(".");
-            d.title = e.assumedDate ? `Report date not saved – end of month (${full}) shown` : `Report date ${full}`;
-            month.appendChild(d);
+            month.appendChild(document.createTextNode(name));
         }
         if (e.latest) {
             const tag = document.createElement("span");
             tag.className = "at-history-tag";
-            tag.textContent = "Last";
+            tag.textContent = "Latest";
             month.appendChild(tag);
         }
-        const meta = document.createElement("div");
-        meta.className = "at-history-meta";
-        meta.textContent = e.at ? `${e.removed ? "Removed" : "Submitted"} ${dateTimeText(e.at)}` : "";
-        const by = document.createElement("div");
-        by.className = "at-history-by";
-        const byName = document.createElement("span");
-        byName.textContent = e.by ?? "";
-        byName.title = e.by ?? "";
-        by.appendChild(byName);
-        li.append(dot, month, meta, by);
-        if (this.hasRevisionsField && revCount > 0) {
-            const n = document.createElement("div");
-            n.className = "at-history-revs";
-            n.textContent = `${revCount} rev.`;
-            li.appendChild(n);
+        li.append(dot, month);
+
+        // "Total WIP 31.12": the report date the amount belongs to
+        const as = document.createElement("div");
+        as.className = "at-hc-label";
+        as.appendChild(document.createTextNode(`${label || "Amount"} `));
+        const date = document.createElement("span");
+        if (e.snapshotDate) {
+            date.textContent = `${String(e.snapshotDate.getDate()).padStart(2, "0")}.${String(e.snapshotDate.getMonth() + 1).padStart(2, "0")}`;
+            const full = keyText(e.snapshotDate).split("-").reverse().join(".");
+            date.title = e.assumedDate ? `Report date not saved – end of month (${full}) shown` : `Report date ${full}`;
+        }
+        as.appendChild(date);
+        if (e.noComment) {
+            const src = document.createElement("span");
+            src.className = "at-hc-source";
+            src.textContent = " · from report";
+            src.title = "No comment saved for this month: the values come from the report, not a snapshot";
+            as.appendChild(src);
+        }
+        if (!e.removed) {
+            const amount = document.createElement("div");
+            amount.className = "at-hc-amount";
+            const big = document.createElement("strong");
+            big.textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "–";
+            amount.appendChild(big);
+            const cur = this.settings.historyCard.currency.value.trim();
+            if (cur && e.amount !== null) {
+                const c = document.createElement("span");
+                c.className = "at-hc-cur";
+                c.textContent = cur;
+                amount.appendChild(c);
+            }
+            if (e.delta && e.amount !== null) {
+                const before = e.amount - e.delta;
+                const chg = document.createElement("span");
+                chg.className = "at-hc-delta " + (e.delta > 0 ? "up" : "down");
+                const pct = before !== 0 ? ` · ${this.percent(e.delta / Math.abs(before))}` : "";
+                chg.textContent = `${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}${pct}`;
+                chg.title = `Change from ${prev ? longMonth(prev.month) : "the month before"}`;
+                amount.appendChild(chg);
+            }
+            li.append(as, amount);
         }
 
-        const chips = document.createElement("div");
-        chips.className = "at-history-chips";
-        if (e.amount !== null) {
-            const chip = document.createElement("span");
-            chip.className = "at-history-chip";
-            chip.textContent = `${label ? label + " " : ""}${this.format.format(e.amount, "#,0")}`;
-            if (e.noComment) {
-                chip.classList.add("report");
-                chip.title = "From the report – no comment saved for this month";
-            }
-            if (e.delta) {
-                const d = document.createElement("span");
-                d.className = e.delta > 0 ? "up" : "down";
-                d.textContent = ` ${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}`;
-                chip.appendChild(d);
-            }
-            chips.appendChild(chip);
+        // Breakdown: this month, and the month before (muted) to compare
+        const bars = document.createElement("div");
+        bars.className = "at-bars";
+        const current = this.breakdownBar(e, label);
+        if (current) {
+            bars.append(this.barLabel(e.month, false), current);
+            const before = prev ? this.breakdownBar(prev, label, true) : null;
+            if (before && prev) bars.append(this.barLabel(prev.month, true), before);
+            li.appendChild(bars);
         }
+
         if (e.category) {
+            const chips = document.createElement("div");
+            chips.className = "at-history-chips";
             const cat = document.createElement("span");
             cat.className = "at-history-chip cat";
             cat.textContent = e.category;
             chips.appendChild(cat);
+            li.appendChild(chips);
         }
-        if (chips.childElementCount) li.appendChild(chips);
-        const bar = this.breakdownBar(e, label);
-        if (bar) li.appendChild(bar);
-        const text = document.createElement("div");
+
+        const comment = document.createElement("div");
+        comment.className = "at-hc-comment";
+        comment.appendChild(Visual.commentIcon());
+        const text = document.createElement("span");
         text.className = "at-history-text";
-        text.textContent = e.noComment ? "No comment submitted" : e.comment ?? "";
-        li.appendChild(text);
+        text.textContent = e.removed ? "Comment removed" : e.noComment ? "No comment submitted" : e.comment ?? "";
+        comment.appendChild(text);
+        li.appendChild(comment);
+
+        // "torw · submitted 2 Dec, 12:34 · 3 rev."
+        const foot: string[] = [];
+        if (e.by) foot.push(e.by.split("@")[0]);
+        if (e.at) foot.push(`${e.removed ? "removed" : "submitted"} ${shortDateTime(e.at)}`);
+        if (this.hasRevisionsField && revCount > 0) foot.push(`${revCount} rev.`);
+        if (foot.length) {
+            const f = document.createElement("div");
+            f.className = "at-hc-foot";
+            f.textContent = foot.join(" · ");
+            f.title = [e.by, e.at ? dateTimeText(e.at) : ""].filter(Boolean).join(" · ");
+            li.appendChild(f);
+        }
         return li;
+    }
+
+    private barLabel(month: number, previous: boolean): HTMLElement {
+        const l = document.createElement("span");
+        l.className = "at-bars-month" + (previous ? " prev" : "");
+        l.textContent = MONTH_NAMES[(month % 100) - 1];
+        return l;
+    }
+
+    /** "+6,9 %" in the report's locale. */
+    private percent(v: number): string {
+        const n = new Intl.NumberFormat(this.host.locale || "nb-NO", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(v) * 100);
+        return `${v < 0 ? "−" : "+"}${n} %`;
+    }
+
+    private static commentIcon(): SVGElement {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("viewBox", "0 0 16 16");
+        svg.setAttribute("class", "at-hc-icon");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", "M2.5 3h11v7.5h-6.5l-3 2.5v-2.5h-1.5z");
+        svg.appendChild(path);
+        return svg;
     }
 
     /** Gear in the history header: "Hide revisions" and "Hide removed" (both on by default). */
@@ -1457,14 +1529,14 @@ export class Visual implements IVisual {
      * The saved detail values as a thin bar (the first "Breakdown bar values",
      * e.g. the WIP age buckets). Hovering shows every detail value and the amount.
      */
-    private breakdownBar(e: HistoryEntry, label: string): HTMLElement | null {
+    private breakdownBar(e: HistoryEntry, label: string, previous = false): HTMLElement | null {
         const n = this.barSegmentCount();
         const parts = e.details.slice(0, n);
         const total = parts.reduce((s, d) => s + Math.max(d.value ?? 0, 0), 0);
         if (e.removed || !e.details.length || n === 0 || total <= 0) return null;
         const colors = this.barColors();
         const bar = document.createElement("div");
-        bar.className = "at-bar" + (e.noComment ? " report" : "");
+        bar.className = "at-bar" + (e.noComment ? " report" : "") + (previous ? " prev" : "");
         const fill = document.createElement("div");
         fill.className = "at-bar-fill";
         parts.forEach((d, i) => {
