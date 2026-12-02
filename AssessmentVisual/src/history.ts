@@ -43,6 +43,8 @@ export interface HistoryEntry {
     assumedDate?: boolean;
     /** No comment for the month: amount and details are the report's values (Period field). */
     noComment?: boolean;
+    /** After the month shown in the table (later this year, Period field). */
+    future?: boolean;
 }
 
 /** The report's values for one customer and month (Period field). */
@@ -288,7 +290,7 @@ export function groupOlder(entries: HistoryEntry[], recent: number): TimelineIte
  * Deltas and "latest" are worked out on the result; the newest `max` are kept.
  */
 export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Revision[]>, max = 36, hideRemoved = true,
-    fill?: { from: number; to: number; values: Map<number, MonthValue> }): HistoryEntry[] {
+    fill?: { from: number; to: number; current?: number; values: Map<number, MonthValue> }): HistoryEntry[] {
     const byMonth = new Map<number, HistoryEntry>();
     for (const e of history) byMonth.set(e.month, { ...e });
     revisions.forEach((revs, month) => {
@@ -300,7 +302,7 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
             : { month, at: last.at, by: last.by, amount: last.amount, category: last.category, snapshotDate: last.snapshotDate ?? dated, details: last.details, comment: last.comment, delta: null, latest: false, removed: false });
     });
     if (fill) {
-        // Nothing after the chosen month; every month from `from` is shown, with the report's values when no comment
+        // Nothing after `to`; every month from `from` is shown, with the report's values when no comment
         byMonth.forEach((_, m) => { if (m > fill.to) byMonth.delete(m); });
         let y = Math.floor(fill.from / 100), mo = fill.from % 100;
         while (y * 100 + mo <= fill.to) {
@@ -325,7 +327,11 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
         if (prev !== null) e.delta = e.amount - prev;
         prev = e.amount;
     }
-    if (all.length) all[all.length - 1].latest = true;
+    // "Latest" is the month shown in the table; the months after it (rest of the year) are marked future
+    const current = fill?.current;
+    const upToNow = current !== undefined ? all.filter(e => e.month <= current) : all;
+    if (upToNow.length) upToNow[upToNow.length - 1].latest = true;
+    if (current !== undefined) all.forEach(e => { if (e.month > current) e.future = true; });
     const n = Math.min(Math.max(Math.round(max) || 36, 1), 36);
     // The filled months are always kept
     return all.slice(-Math.max(n, fill ? all.filter(e => e.month >= fill.from).length : 0));

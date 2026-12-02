@@ -23,8 +23,8 @@ assert.deepEqual(periodMonths(av, 2025), [11, 12]);
 assert.equal(latestInYear(av, 2025), 202512);
 assert.equal(latestInYear(av, 2025, 11), 202511);
 assert.equal(latestInYear(av, 2024), null);
-assert.deepEqual(yearWindow(202611), { from: 202512, to: 202611 });
-assert.deepEqual(yearWindow(202601), { from: 202512, to: 202601 });
+assert.deepEqual(yearWindow(202611), { from: 202512, to: 202612, current: 202611 });
+assert.deepEqual(yearWindow(202601), { from: 202512, to: 202612, current: 202601 });
 assert.deepEqual(monthsBetween(202511, 202602), [202511, 202512, 202601, 202602]);
 
 // Top N: highest first, by size with negatives, blanks last, original order kept
@@ -63,5 +63,13 @@ assert.deepEqual(topN(rows, 4, r => r[1]).map(r => r[0]), ["a", "b", "d", "e"]);
     assert.equal(t.some(e => e.month === 202612), false, "nothing after the chosen month");
     // max smaller than the window: the window is still kept whole
     assert.equal(buildTimeline(hist, new Map(), 3, true, { from: 202512, to: 202604, values }).length, 5);
+    // The whole year: December comes after November, Latest stays on the month shown
+    const y = buildTimeline(hist, new Map(), 36, true, { from: 202512, to: 202612, current: 202611, values });
+    assert.deepEqual(y.filter(e => e.month >= 202512).map(e => e.month % 100), [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.equal(y.find(e => e.latest).month, 202611);
+    const dec = y[y.length - 1];
+    assert.equal(dec.future, true);
+    assert.equal(dec.comment, "after", "a comment later in the year is kept");
+    assert.equal(y.find(e => e.month === 202611).future, undefined);
 }
 console.log("Period tests passed");

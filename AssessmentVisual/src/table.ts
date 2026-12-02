@@ -93,7 +93,7 @@ export class TableView {
         this.tbody.addEventListener("click", e => {
             if (!this.opts?.clickable || !this.cb.onRowClick) return;
             const target = e.target as HTMLElement;
-            if (target.closest("input, select, button, a")) return;
+            if (target.closest("input, textarea, select, button, a")) return;
             const id = target.closest("tr")?.dataset.id;
             if (id !== undefined) this.cb.onRowClick(id);
         });
@@ -116,10 +116,10 @@ export class TableView {
 
     render(model: AssessmentModel, opts: TableOptions): void {
         // Keep focus and caret in the comment/category being edited across a data refresh
-        const active = document.activeElement as HTMLInputElement | HTMLSelectElement | null;
+        const active = document.activeElement as HTMLTextAreaElement | HTMLSelectElement | null;
         const focus = active && this.tbody.contains(active)
             ? { id: active.closest("tr")?.dataset.id, field: active.dataset.field,
-                caret: active instanceof HTMLInputElement ? active.selectionStart : null }
+                caret: active instanceof HTMLTextAreaElement ? active.selectionStart : null }
             : null;
 
         const def = opts.defaultSort && opts.defaultSort.col < opts.columns.length ? opts.defaultSort : null;
@@ -137,10 +137,10 @@ export class TableView {
         this.renderBody();
 
         if (focus?.id !== undefined) {
-            const el = this.rowEls.get(focus.id)?.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${focus.field}"]`);
+            const el = this.rowEls.get(focus.id)?.querySelector<HTMLTextAreaElement | HTMLSelectElement>(`[data-field="${focus.field}"]`);
             if (el) {
                 el.focus();
-                if (el instanceof HTMLInputElement && focus.caret !== null) el.setSelectionRange(focus.caret, focus.caret);
+                if (el instanceof HTMLTextAreaElement && focus.caret !== null) el.setSelectionRange(focus.caret, focus.caret);
             }
         }
     }
@@ -236,6 +236,8 @@ export class TableView {
         const frag = document.createDocumentFragment();
         for (const r of rows.slice(0, MAX_RENDERED)) frag.appendChild(this.buildRow(r));
         this.tbody.replaceChildren(frag);
+        // Comment fields grow with their lines (needs the layout, so after they are in the page)
+        this.tbody.querySelectorAll<HTMLTextAreaElement>("textarea[data-field=comment]").forEach(fitHeight);
 
         const total = this.model.rows.length;
         const parts: string[] = [];
@@ -272,13 +274,17 @@ export class TableView {
 
         const comTd = tr.insertCell();
         comTd.className = "c-comment";
-        const input = document.createElement("input");
-        input.type = "text";
+        // A text area that grows: Alt+Enter (or a pasted line break) gives a new line; Enter still goes to the next row
+        const input = document.createElement("textarea");
+        input.rows = 1;
         input.maxLength = 2000;
         input.dataset.field = "comment";
         input.placeholder = "–";
         input.setAttribute("aria-label", opts.commentHeader || "Comment");
-        input.addEventListener("input", () => this.cb.onComment(r.id, input.value));
+        input.addEventListener("input", () => {
+            fitHeight(input);
+            this.cb.onComment(r.id, input.value);
+        });
         const wrap = document.createElement("div");
         wrap.className = "at-cmt";
         wrap.appendChild(input);
@@ -313,8 +319,11 @@ export class TableView {
         const select = tr.querySelector("select");
         if (select) this.decorateCategory(select, cat);
 
-        const input = tr.querySelector<HTMLInputElement>("input[data-field=comment]");
-        if (input.value !== com && document.activeElement !== input) input.value = com;
+        const input = tr.querySelector<HTMLTextAreaElement>("textarea[data-field=comment]");
+        if (input.value !== com && document.activeElement !== input) {
+            input.value = com;
+            fitHeight(input);
+        }
         const hint = row?.previous ? previousLabel(row.previous, opts.statusMonth) : "";
         input.placeholder = hint || "–";
         input.title = com || hint;
@@ -353,9 +362,10 @@ export class TableView {
     }
 
     /** Copies the previous comment; the field is written directly since decorateRow leaves a focused field alone. */
-    private usePrevious(id: string, input: HTMLInputElement): void {
+    private usePrevious(id: string, input: HTMLTextAreaElement): void {
         this.cb.onUsePrevious(id);
         input.value = this.model?.comment(id) ?? "";
+        fitHeight(input);
         input.setSelectionRange(input.value.length, input.value.length);
     }
 
@@ -374,7 +384,14 @@ export class TableView {
         }
         if (field === "comment" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
-            if (!(el as HTMLInputElement).value) this.usePrevious(tr.dataset.id, el as HTMLInputElement);
+            if (!(el as HTMLTextAreaElement).value) this.usePrevious(tr.dataset.id, el as HTMLTextAreaElement);
+            return;
+        }
+        // Alt+Enter: new line in the comment (as in Excel)
+        if (field === "comment" && e.key === "Enter" && e.altKey && el instanceof HTMLTextAreaElement) {
+            e.preventDefault();
+            el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end");
+            el.dispatchEvent(new Event("input", { bubbles: true }));
             return;
         }
         if (e.key === "Escape") {
@@ -383,17 +400,29 @@ export class TableView {
             return;
         }
         // Enter / arrows move between rows in the same column (arrows only in the comment field)
-        const down = (e.key === "Enter" && !e.shiftKey) || (field === "comment" && e.key === "ArrowDown");
-        const up = (e.key === "Enter" && e.shiftKey) || (field === "comment" && e.key === "ArrowUp");
+        // In a comment with several lines the arrows first move between its lines
+        const area = el instanceof HTMLTextAreaElement ? el : null;
+        const onFirstLine = !area || !area.value.slice(0, area.selectionStart).includes("\n");
+        const onLastLine = !area || !area.value.slice(area.selectionEnd).includes("\n");
+        const down = (e.key === "Enter" && !e.shiftKey) || (field === "comment" && e.key === "ArrowDown" && onLastLine);
+        const up = (e.key === "Enter" && e.shiftKey) || (field === "comment" && e.key === "ArrowUp" && onFirstLine);
         if (!down && !up) return;
         const next = (down ? tr.nextElementSibling : tr.previousElementSibling) as HTMLTableRowElement | null;
         const target = next?.querySelector<HTMLElement>(`[data-field="${field}"]`);
         if (target) {
             e.preventDefault();
             target.focus();
-            if (target instanceof HTMLInputElement) target.select();
+            if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) target.select();
         }
     }
+}
+
+/** Height of a comment field to fit its lines (one line when empty). */
+function fitHeight(el: HTMLTextAreaElement): void {
+    // Empty: one line (the grey hint must not make the row taller)
+    el.style.height = "auto";
+    if (el.value && el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
+    else el.style.height = "";
 }
 
 function indexOrEnd(list: string[], v: string): number {

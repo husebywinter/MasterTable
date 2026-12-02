@@ -177,10 +177,18 @@ table.at-table {
     tr.conflict td { background: @conflict-bg !important; }
     tr.conflict td:first-child { box-shadow: inset 2px 0 0 @error; }
 
-    .c-comment input {
+    .c-comment textarea {
+        display: block;
         width: 100%;
         min-width: 200px;
         height: 22px;
+        min-height: 22px;
+        line-height: 18px;
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        resize: none;
+        overflow: hidden;
+        white-space: pre-wrap;
         border: 1px solid transparent;
         border-radius: 3px;
         padding: 0 4px;
@@ -252,8 +260,8 @@ table.at-table {
 .at-admin .at-diag-close { margin-left: auto; }
 
 .at-table .at-cmt { display: flex; align-items: center; gap: 4px; }
-.at-table .at-cmt input { flex: 1; }
-.at-table .c-comment input::placeholder { color: #8a8886; font-style: italic; }
+.at-table .at-cmt textarea { flex: 1; }
+.at-table .c-comment textarea::placeholder { color: #8a8886; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .at-use {
     flex: none; font: inherit; font-size: 11px; line-height: 16px; padding: 0 6px;
     border: 1px solid @sel; color: @sel; background: #fff; cursor: pointer;
@@ -347,7 +355,7 @@ table.at-table {
     &.on { color: @text; background: #edebe9; }
 }
 .at-history-menu {
-    position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; padding: 6px 10px;
+    position: fixed; z-index: 20; padding: 6px 10px;
     background: #fff; border: 1px solid @head-border; border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
     font-weight: 400; white-space: nowrap;
     label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
@@ -373,10 +381,14 @@ table.at-table {
 }
 .at-hc-comment {
     display: flex; gap: 5px; align-items: flex-start; margin-top: 5px; padding-top: 5px; border-top: 1px solid #edebe9;
-    .at-history-text { margin-top: 0; font-size: 12px; line-height: 1.35; }
+    // Two lines for the comment (the same height on every card); longer text is cut, full text on hover
+    .at-history-text {
+        margin-top: 0; font-size: 12px; line-height: 1.35; min-height: 2.7em;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    }
 }
 .at-hc-icon { flex: none; width: 12px; height: 12px; margin-top: 2px; fill: none; stroke: @muted; stroke-width: 1.3; stroke-linejoin: round; }
-.at-hc-foot { color: @muted; font-size: 10.5px; margin: 2px 0 0 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-hc-foot { color: @muted; font-size: 11px; line-height: 1.4; margin: 4px 0 2px 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-history-track li.removed .at-hc-comment .at-history-text { color: @error; font-style: italic; }
 .at-history-track li .at-history-month { font-size: 12.5px; display: flex; align-items: center; }
 .at-history-track li .at-history-chips { margin-top: 4px; }
@@ -422,4 +434,21 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     font: inherit; font-size: 18px; font-weight: 600; line-height: 1; padding: 0 4px; border: none; background: none; color: #323130; cursor: pointer;
     &:hover { color: @sel; }
     &.off { color: @head-border; cursor: default; }
+}
+
+/* v1.12.1: months after the one shown (rest of the year) are muted */
+.assessment-visual .at-history-track li.future { opacity: 0.55; }
+
+/* v1.12.2: dashed frame around the month shown in the table (Latest) */
+.assessment-visual .at-history-track { padding-top: 6px; padding-left: 8px; }
+.assessment-visual .at-history-track li.latest::after {
+    content: ""; position: absolute; top: -6px; left: -8px; right: 6px; bottom: -4px;
+    border: 1.5px dashed @sel; border-radius: 6px; pointer-events: none;
+}
+
+/* v1.12.3: the gear sits bottom left of the timeline, before the oldest month */
+.assessment-visual .at-history-track li.at-history-settings-cell {
+    flex: 0 0 26px; max-width: 26px; padding: 0; display: flex; align-items: flex-end;
+    &::before { content: none; }
+    .at-history-settings { margin-left: -4px; }
 }

@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.12.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.12.3.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.12.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.12.3.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -105,22 +105,23 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   - *Format › Table › Show row key columns* av skjuler kundenummeret; det brukes fortsatt som radnøkkel ved lagring.
   - Lange overskrifter brytes over to linjer.
   - **Detail values**: underkategorier av en verdi (f.eks. delene av Total WIP). Kolonnene vises alltid (v1.12; knappen «WIP details» er fjernet).
+  - **Kommentarfeltet** (v1.12.3): **Alt+Enter** gir ny linje (Enter går fortsatt til neste rad), og feltet blir høyere med to, tre … linjer. Lange kommentarer brytes også over flere linjer.
   - **After comment**: kolonner som skal stå til høyre for kommentaren, f.eks. `[Endret]` (Submitted) og `[Endret av]` (Author). Overskriften er navnet på målet eller feltet.
   - Excel-eksporten tar med alle kolonnene i samme rekkefølge (også skjulte nøkkel- og detaljkolonner).
 
   **Format › History** (på som standard): legg målet `[Historikk]` fra [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt) i feltet **History**. Under tabellen står «Click a customer to see the comment history» (historikken er på engelsk). Når brukeren klikker på en kunde, vises kundens kommentarer som en tidslinje fra eldst til nyest. Hvert punkt viser «Nov 26 · 30.11» (måneden kommentaren gjelder og rapportdatoen den ble skrevet mot, `SnapshotDate`), «Submitted 01.12.2026 10:19», hvem som lagret, og under det beløpet (med endring fra måneden før), kategori og kommentaren. Den nyeste er merket «Last» ved måneden. Det er det som står i `DriftOppdragComment` nå, én kommentar per måned for alle måneder (datofilteret begrenser ikke historikken), ikke alle tidligere versjoner (de ligger i `vw_DriftOppdragCommentHistory`). Klikk på raden igjen eller ✕ for å lukke. Uten feltet Historikk vises ingenting; slå av under Format › History om historikken ikke skal brukes. *Amount label* (standard: navnet på Snapshot amount), *Number of months* (standard 36) og *Recent months in detail* (standard 6) kan endres. Eldre måneder samles i kvartaler til venstre («Q1 26 ▸ · 2 comments»); klikk for å åpne eller lukke. Et kvartal deles aldri: faller grensen midt i et, vises hele kvartalet som enkeltmåneder. Ingen endring i database eller funksjon.
 
-  **Revisjoner** (valgfritt): kjør [`DriftOppdrag_Revisjoner_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Revisjoner_SQL.txt) (oppdaterer `vw_DriftOppdragCommentHistory`, ingen data endres), hent viewet inn med DirectQuery uten relasjon, og legg målet `[Revisjoner]` i feltet **Revisions**. Hvert punkt i historikken viser «Status Nov 26 · 30.11», «Submitted …», e-post og antall versjoner («3 rev.»). Tannhjulet (⚙) oppe til høyre i historikken har to valg, begge huket av som standard:
+  **Revisjoner** (valgfritt): kjør [`DriftOppdrag_Revisjoner_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Revisjoner_SQL.txt) (oppdaterer `vw_DriftOppdragCommentHistory`, ingen data endres), hent viewet inn med DirectQuery uten relasjon, og legg målet `[Revisjoner]` i feltet **Revisions**. Hvert punkt i historikken viser «Status Nov 26 · 30.11», «Submitted …», e-post og antall versjoner («3 rev.»). Tannhjulet (⚙) nederst til venstre i tidslinjen (scroll helt til venstre) har to valg, begge huket av som standard:
   - **Hide revisions**: skjuler «3 rev.», og månedene er ikke klikkbare. Uten haken åpner et klikk på måneden «Comment revisions» under tidslinjen med alle versjonene, nyeste først (Submitted, By, Status as of, Amount, detaljverdiene, Comment), «Current» på gjeldende.
   - **Hide removed**: skjuler tømte kommentarer. Uten haken vises «Removed» med hvem som tømte, og tømte måneder kommer tilbake i tidslinjen.
 
   Tidslinjen starter alltid helt til høyre (nyeste). Er det flere måneder enn det er plass til, blar **‹ ›** i hjørnet bakover og fremover.
 
-  **Kortene (v1.11):** hver måned viser «Dec 2026» (nyeste merket «Latest»), «Total WIP 31.12», beløpet med endringen fra måneden før i beløp og prosent på samme linje (valuta etter beløpet kan settes i *Format › History › Currency*, tom som standard), aldersstolpen for måneden og for måneden før (dempet) til sammenligning, kategori, kommentaren og «torw · submitted 2 Dec, 12:34».
+  **Kortene (v1.11):** hver måned viser «Dec 2026» (nyeste merket «Latest»), «Total WIP 31.12», beløpet med endringen fra måneden før på samme linje (prosent vises når musepekeren holdes over endringen, v1.12.3) (valuta etter beløpet kan settes i *Format › History › Currency*, tom som standard), aldersstolpen for måneden og for måneden før (dempet) til sammenligning, kategori, kommentaren (to linjer; hele teksten når musepekeren holdes over) og «torw · submitted 2 Dec, 12:34». Tannhjulet (*Hide revisions*, *Hide removed*) ligger nederst til venstre i tidslinjen, foran den eldste måneden; scroll helt til venstre for å finne det (v1.12.3).
 
   **Breakdown (v1.9, valgfritt):** verdiene i **Detail values** (f.eks. Gross WIP 0-30 / 31-60 / 61-90 / 91+ Days, Gross WIP, Net On Account) lagres sammen med kommentaren (`DetailsAtComment`). I historikken vises de første fire som en tynn stolpe under beløpet (grønn, gul, oransje, rød). Hold musepekeren over stolpen for å se alle verdiene og Total WIP nederst. Antall verdier i stolpen og fargene endres under *Format › History* (*Breakdown bar values*, *Bar color 1-4*). Krever [`DriftOppdrag_Details_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Details_SQL.txt), Refresh Preview i Power Query og de nye målene `[Historikk]` og `[Revisjoner]`. Kommentarer lagret før dette har ingen stolpe.
 
-  **Period (v1.10, valgfritt; v1.12 uten Year/Month):** legg månedskolonnen (f.eks. `Dato[ÅrMåned]`) i feltet **Period**, og bytt `[Statusdato]` med versjonen i punkt 4b i [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt). Tabellen viser og lagrer alltid siste måned i dataene (det er ingen Year/Month-velger i visualen). Historikken viser alltid hele året: alle måneder fra desember året før til siste måned. Måneder med kommentar viser verdiene som ble sendt inn (snapshot). Måneder uten kommentar viser «No comment submitted» med beløpet og stolpen fra rapporten (stiplet, ikke snapshot). Eldre kommentarer samles i kvartaler til venstre. Fjern Topp N-filteret på visualen og bruk *Format › Table › Top N rows* (10) med *Sort by* = beløpskolonnen; *Top N by size* for opp- og nedskrivninger. Datofilteret på siden må slippe gjennom alle månedene fra desember året før, ellers mangler beløpene fra rapporten i historikken.
+  **Period (v1.10, valgfritt; v1.12 uten Year/Month):** legg månedskolonnen (f.eks. `Dato[ÅrMåned]`) i feltet **Period**, og bytt `[Statusdato]` med versjonen i punkt 4b i [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt). Tabellen viser og lagrer alltid siste måned i dataene (det er ingen Year/Month-velger i visualen). Historikken viser alltid hele året: alle måneder fra desember året før til og med desember i år (v1.12.1). «Latest» står på måneden tabellen viser og har en stiplet ramme rundt seg (v1.12.2); månedene etter er dempet til de får tall. Måneder med kommentar viser verdiene som ble sendt inn (snapshot). Måneder uten kommentar viser «No comment submitted» med beløpet og stolpen fra rapporten (stiplet, ikke snapshot). Eldre kommentarer samles i kvartaler til venstre. Fjern Topp N-filteret på visualen og bruk *Format › Table › Top N rows* (10) med *Sort by* = beløpskolonnen; *Top N by size* for opp- og nedskrivninger. Datofilteret på siden må slippe gjennom alle månedene fra desember året før, ellers mangler beløpene fra rapporten i historikken.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
@@ -162,7 +163,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.12.0.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.12.3.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 

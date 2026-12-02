@@ -40,9 +40,10 @@ export function latestInYear(available: number[], year: number, preferMonth?: nu
     return year * 100 + m;
 }
 
-/** December the year before up to the month: the months the history always shows. */
-export function yearWindow(month: number): { from: number; to: number } {
-    return { from: (Math.floor(month / 100) - 1) * 100 + 12, to: month };
+/** December the year before up to December of the month's year: the months the history always shows. */
+export function yearWindow(month: number): { from: number; to: number; current: number } {
+    const year = Math.floor(month / 100);
+    return { from: (year - 1) * 100 + 12, to: year * 100 + 12, current: month };
 }
 
 /** Every month key from `from` to `to`, inclusive. */

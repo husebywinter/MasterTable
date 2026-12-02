@@ -979,7 +979,7 @@ export class Visual implements IVisual {
         const h = this.settings.historyCard;
         const allRevisions = parseRevisions(row.revisions);
         // The timeline uses every version (to know which months are cleared); lists and counts follow "Hide removed"
-        // With the Period field: always every month from December the year before up to the newest month;
+        // With the Period field: always every month from December the year before to December this year;
         // months without a comment take the values from the report (measures), commented months the submitted snapshot
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
         const fill = span ? { ...span, values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
@@ -1036,9 +1036,7 @@ export class Visual implements IVisual {
         close.title = "Close history";
         close.setAttribute("aria-label", "Close history");
         close.addEventListener("click", () => this.toggleHistory(null));
-        head.append(title, who, arrows);
-        if (this.hasRevisionsField) head.appendChild(this.historySettings());
-        head.appendChild(close);
+        head.append(title, who, arrows, close);
         el.appendChild(head);
 
         if (entries.length === 0) {
@@ -1051,6 +1049,12 @@ export class Visual implements IVisual {
         for (const e of entries) byMonth.set(e.month, e);
         const track = document.createElement("ol");
         track.className = "at-history-track";
+        if (this.hasRevisionsField) {
+            const cell = document.createElement("li");
+            cell.className = "at-history-settings-cell";
+            cell.appendChild(this.historySettings());
+            track.appendChild(cell);
+        }
         // The year's months are always single points; only older comments are grouped by quarter
         const recent = span ? entries.filter(e => e.month >= span.from).length : h.recentMonths.value;
         for (const item of groupOlder(entries, recent)) {
@@ -1251,7 +1255,7 @@ export class Visual implements IVisual {
      */
     private historyItem(e: HistoryEntry, label: string, revCount = 0, prev?: HistoryEntry): HTMLLIElement {
         const li = document.createElement("li");
-        li.className = [e.latest ? "latest" : "", e.removed ? "removed" : "", e.noComment ? "nocomment" : ""].filter(Boolean).join(" ");
+        li.className = [e.latest ? "latest" : "", e.removed ? "removed" : "", e.noComment ? "nocomment" : "", e.future ? "future" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
         dot.className = "at-history-dot";
         const month = document.createElement("div");
@@ -1288,7 +1292,7 @@ export class Visual implements IVisual {
             date.title = e.assumedDate ? `Report date not saved – end of month (${full}) shown` : `Report date ${full}`;
         }
         as.appendChild(date);
-        if (e.noComment) {
+        if (e.noComment && e.amount !== null) {
             const src = document.createElement("span");
             src.className = "at-hc-source";
             src.textContent = " · from report";
@@ -1312,9 +1316,9 @@ export class Visual implements IVisual {
                 const before = e.amount - e.delta;
                 const chg = document.createElement("span");
                 chg.className = "at-hc-delta " + (e.delta > 0 ? "up" : "down");
-                const pct = before !== 0 ? ` · ${this.percent(e.delta / Math.abs(before))}` : "";
-                chg.textContent = `${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}${pct}`;
-                chg.title = `Change from ${prev ? longMonth(prev.month) : "the month before"}`;
+                const pct = before !== 0 ? ` (${this.percent(e.delta / Math.abs(before))})` : "";
+                chg.textContent = `${e.delta > 0 ? "▲" : "▼"} ${this.format.format(Math.abs(e.delta), "#,0")}`;
+                chg.title = `Change from ${prev ? longMonth(prev.month) : "the month before"}${pct}`;
                 amount.appendChild(chg);
             }
             li.append(as, amount);
@@ -1347,6 +1351,7 @@ export class Visual implements IVisual {
         const text = document.createElement("span");
         text.className = "at-history-text";
         text.textContent = e.removed ? "Comment removed" : e.noComment ? "No comment submitted" : e.comment ?? "";
+        if (!e.removed && !e.noComment && e.comment) text.title = e.comment;
         comment.appendChild(text);
         li.appendChild(comment);
 
@@ -1390,7 +1395,7 @@ export class Visual implements IVisual {
         return svg;
     }
 
-    /** Gear in the history header: "Hide revisions" and "Hide removed" (both on by default). */
+    /** Gear bottom left of the timeline, before the oldest month: "Hide revisions" and "Hide removed" (both on by default). */
     private historySettings(): HTMLElement {
         const wrap = document.createElement("span");
         wrap.className = "at-history-settings";
@@ -1422,11 +1427,23 @@ export class Visual implements IVisual {
             option("Hide removed", this.hideRemoved, v => { this.hideRemoved = v; });
             return m;
         };
-        if (this.historyMenuOpen) wrap.appendChild(menu());
+        // The menu is fixed (opens upwards from the gear), so the scrolling timeline does not cut it off
+        const open = () => {
+            const m = menu();
+            wrap.appendChild(m);
+            const place = () => {
+                const r = gear.getBoundingClientRect();
+                m.style.left = `${Math.max(4, r.left)}px`;
+                m.style.top = `${Math.max(4, r.top - m.offsetHeight - 4)}px`;
+            };
+            place();
+            window.requestAnimationFrame(place);
+        };
+        if (this.historyMenuOpen) open();
         gear.addEventListener("click", () => {
             this.historyMenuOpen = !this.historyMenuOpen;
             gear.classList.toggle("on", this.historyMenuOpen);
-            if (this.historyMenuOpen) wrap.appendChild(menu());
+            if (this.historyMenuOpen) open();
             else wrap.querySelector(".at-history-menu")?.remove();
         });
         return wrap;
