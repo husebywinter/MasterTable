@@ -18,6 +18,12 @@ assert.equal(validatePayload(withRow({ snapshotDate: "2026-11-30" }), { keyCount
 assert.equal(validatePayload(withRow({ snapshotDate: null }), { keyCount: 2 }), null);
 assert.match(validatePayload(withRow({ snapshotDate: "2026-02-30" })), /snapshotDate/);
 assert.match(validatePayload(withRow({ snapshotDate: "30.11.2026" })), /snapshotDate/);
+assert.equal(validatePayload(withRow({ details: [{ label: "Gross WIP 0-30 Days", value: 770000 }, { label: "Net On Account", value: null }] })), null);
+assert.equal(validatePayload(withRow({ details: null })), null);
+assert.match(validatePayload(withRow({ details: { a: 1 } })), /details/);
+assert.match(validatePayload(withRow({ details: [{ label: "", value: 1 }] })), /label/);
+assert.match(validatePayload(withRow({ details: [{ label: "x", value: "1" }] })), /number/);
+assert.match(validatePayload(withRow({ details: [{ label: "x".repeat(199), value: 1 }].concat(Array(19).fill({ label: "y".repeat(199), value: 1 })) })), /too long/);
 assert.match(validatePayload(withRow({ keys: ["202611"] }), { keyCount: 2 }), /exactly 2/);
 assert.match(validatePayload(withRow({ keys: ["202611", " "] }), { keyCount: 2 }), /exactly 2/);
 assert.equal(validatePayload(withRow({ keys: ["P1"] })), null, "assessment endpoint still accepts one key");

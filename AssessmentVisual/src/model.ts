@@ -15,6 +15,12 @@ import { Previous } from "./period";
 
 export type Text = string | null;
 
+/** One of the "Detail values" at the time of the comment (e.g. Gross WIP 0-30 Days). */
+export interface DetailValue {
+    label: string;
+    value: number | null;
+}
+
 /** One row from the data view, already normalised. */
 export interface SourceRow {
     keys: string[];
@@ -30,6 +36,8 @@ export interface SourceRow {
     amount?: number | null;
     /** Status date of the snapshot (YYYY-MM-DD, the "Statusdato" field); undefined when not in use. */
     snapshotDate?: string | null;
+    /** The "Detail values" columns; undefined when the field is not in use. */
+    details?: DetailValue[];
     /** Latest earlier comment (the "Forrige kommentar" field), shown as a hint in an empty comment. */
     previous?: Previous | null;
 }
@@ -55,6 +63,8 @@ export interface RowChange {
     amount?: number | null;
     /** Status date the amount belongs to (YYYY-MM-DD); only sent when the Statusdato field is in use. */
     snapshotDate?: string | null;
+    /** The detail values the user saw; only sent when the Detail values field is in use. */
+    details?: DetailValue[];
 }
 
 export interface SavePayload {
@@ -70,6 +80,7 @@ const SEP = "\u001f";
 interface Snapshot {
     amount: number | null | undefined;
     date: string | null | undefined;
+    details: DetailValue[] | undefined;
 }
 
 export function rowId(keys: string[]): string {
@@ -194,17 +205,18 @@ export class AssessmentModel {
         } else {
             this.edits.set(id, { category, comment, originalCategory: origCat, originalComment: origCom });
             this.editKeys.set(id, row.keys);
-            this.editSnapshots.set(id, { amount: row.amount, date: row.snapshotDate });
+            this.editSnapshots.set(id, { amount: row.amount, date: row.snapshotDate, details: row.details });
         }
     }
 
     /** Current snapshot: from the row when it is in the data, else the values when it was edited. */
     private snapshotOf(id: string): Snapshot {
         const row = this.byId.get(id);
-        const kept = this.editSnapshots.get(id) ?? { amount: undefined, date: undefined };
+        const kept = this.editSnapshots.get(id) ?? { amount: undefined, date: undefined, details: undefined };
         return {
             amount: row && row.amount !== undefined ? row.amount : kept.amount,
-            date: row && row.snapshotDate !== undefined ? row.snapshotDate : kept.date
+            date: row && row.snapshotDate !== undefined ? row.snapshotDate : kept.date,
+            details: row && row.details !== undefined ? row.details : kept.details
         };
     }
 
@@ -264,6 +276,7 @@ export class AssessmentModel {
             const snap = this.snapshotOf(id);
             if (snap.amount !== undefined) change.amount = snap.amount;
             if (snap.date !== undefined) change.snapshotDate = snap.date;
+            if (snap.details !== undefined) change.details = snap.details;
             rows.push(change);
         });
         return { batchId, user, context, rows };

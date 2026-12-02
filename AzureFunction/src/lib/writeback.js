@@ -65,6 +65,22 @@ function isIsoDate(v) {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 }
 
+const MAX_DETAILS = 20;
+
+/** Detail values at the time of the comment: [{ label, value }], at most 4000 characters as JSON. */
+function validateDetails(d) {
+  if (d === undefined || d === null) return null;
+  if (!Array.isArray(d) || d.length > MAX_DETAILS) return `details must be a list of at most ${MAX_DETAILS} values.`;
+  for (const x of d) {
+    if (!x || typeof x !== "object" || typeof x.label !== "string" || !x.label.trim() || x.label.length > 200)
+      return "Each detail value needs a label (max 200 characters).";
+    if (x.value !== null && !(typeof x.value === "number" && Number.isFinite(x.value) && Math.abs(x.value) < MAX_AMOUNT))
+      return "Each detail value must be a number or null.";
+  }
+  if (JSON.stringify(d).length > 4000) return "details is too long (max 4000 characters).";
+  return null;
+}
+
 /** Returns an error message, or null. `keyCount` forces an exact number of keys. */
 function validatePayload(body, { keyCount } = {}) {
   if (!body || typeof body !== "object")                   return "Body must be a JSON object.";
@@ -90,6 +106,8 @@ function validatePayload(body, { keyCount } = {}) {
       return "amount must be a number or null.";
     if (r.snapshotDate !== undefined && r.snapshotDate !== null && !isIsoDate(r.snapshotDate))
       return "snapshotDate must be a date (YYYY-MM-DD) or null.";
+    const detailsError = validateDetails(r.details);
+    if (detailsError) return detailsError;
   }
   return null;
 }

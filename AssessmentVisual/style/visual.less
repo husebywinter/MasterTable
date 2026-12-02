@@ -347,7 +347,36 @@ table.at-table {
 .at-history-revs { font-size: 11px; color: @muted; }
 .at-history-track li.quarter { flex: 0 0 96px; }
 .at-history-track li.quarter .at-history-dot { background: #fff; border: 1px solid #a19f9d; box-sizing: border-box; }
-.at-history-hide { margin-left: 4px; white-space: nowrap; font-weight: 400; }
+.at-history-settings { position: relative; margin-left: 4px; }
+.at-history-gear {
+    font: inherit; font-size: 15px; line-height: 1; padding: 1px 4px; border: none; border-radius: 3px;
+    background: none; color: @muted; cursor: pointer;
+    &:hover { color: @text; background: #f3f2f1; }
+    &.on { color: @text; background: #edebe9; }
+}
+.at-history-menu {
+    position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; padding: 6px 10px;
+    background: #fff; border: 1px solid @head-border; border-radius: 4px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-weight: 400; white-space: nowrap;
+    label { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+}
+.at-bar { width: 100%; max-width: 160px; padding: 4px 0; margin-top: 4px; cursor: default; }
+.at-bar-fill { display: flex; height: 8px; border-radius: 2px; overflow: hidden; background: #f3f2f1; }
+.at-bar-tip {
+    position: fixed; z-index: 20; min-width: 200px; padding: 6px 8px; pointer-events: none;
+    background: #fff; color: @text; border: 1px solid @head-border; border-radius: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-size: 11px; white-space: nowrap;
+}
+.at-bar-tip-row {
+    display: flex; align-items: center; gap: 6px; padding: 1px 0;
+    .v { margin-left: auto; padding-left: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    &.total { font-weight: 600; }
+}
+.at-bar-tip-line { border-top: 1px solid @border; margin: 3px 0; }
+.at-swatch { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+.at-bar-tip-row .at-swatch { margin-right: 0; }
+.at-rev-num { text-align: right; }
+li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self: end; }
 .at-rev {
     margin-top: 10px; padding-top: 8px; border-top: 1px solid @border;
 }
@@ -372,7 +401,7 @@ table.at-table {
 .at-history-track li.removed .at-history-dot { background: #fff; border: 1px solid #a19f9d; box-sizing: border-box; }
 .at-history-arrows { margin-left: auto; display: flex; align-items: center; white-space: nowrap; }
 .at-history-arrow {
-    font: inherit; font-size: 14px; line-height: 1; padding: 0 3px; border: none; background: none; color: @muted; cursor: pointer;
-    &:hover { color: @text; }
-    &.off { color: @border; cursor: default; }
+    font: inherit; font-size: 18px; font-weight: 600; line-height: 1; padding: 0 4px; border: none; background: none; color: #323130; cursor: pointer;
+    &:hover { color: @sel; }
+    &.off { color: @head-border; cursor: default; }
 }

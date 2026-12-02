@@ -14,7 +14,7 @@ import DataViewMetadataColumn = powerbi.DataViewMetadataColumn;
 import PrimitiveValue = powerbi.PrimitiveValue;
 
 import { SORT_NONE, VisualFormattingSettingsModel } from "./settings";
-import { AssessmentModel, SavedValue, SourceRow, applySaved, parseCategories, rowId } from "./model";
+import { AssessmentModel, DetailValue, SavedValue, SourceRow, applySaved, parseCategories, rowId } from "./model";
 import { TableView, Column, FILTER_ALL, FILTER_NONE } from "./table";
 import { ValueFormat, clockText, dateTimeText, keyText, parseIsoDateTime } from "./format";
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
@@ -139,6 +139,12 @@ export class Visual implements IVisual {
     private scrollToQuarter: string | null = null;
     /** "Hide removed" in the history: cleared months and versions are left out (on by default). */
     private hideRemoved = true;
+    /** "Hide revisions" in the history: no revision counts, months do not open Comment revisions (on by default). */
+    private hideRevisions = true;
+    /** The history's settings menu (gear) is open. */
+    private historyMenuOpen = false;
+    /** Tooltip for the breakdown bar (fixed, so the history panel does not clip it). */
+    private readonly tipEl: HTMLElement;
     private hasHistoryField = false;
     private hasRevisionsField = false;
     private snapshotHeader = "";
@@ -234,6 +240,18 @@ export class Visual implements IVisual {
         this.historyEl.className = "at-history";
         this.historyEl.style.display = "none";
         root.appendChild(this.historyEl);
+        this.tipEl = document.createElement("div");
+        this.tipEl.className = "at-bar-tip";
+        this.tipEl.setAttribute("role", "tooltip");
+        this.tipEl.style.display = "none";
+        root.appendChild(this.tipEl);
+        // A click outside the gear menu closes it
+        document.addEventListener("click", e => {
+            if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
+            this.historyMenuOpen = false;
+            this.historyEl.querySelector(".at-history-menu")?.remove();
+            this.historyEl.querySelector(".at-history-gear")?.classList.remove("on");
+        });
 
         root.addEventListener("contextmenu", (e: MouseEvent) => {
             if ((e.target as HTMLElement).closest("input, select")) return;
@@ -327,6 +345,7 @@ export class Visual implements IVisual {
             comment: Visual.text(row[idx.comment]),
             amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
             snapshotDate: idx.statusDate >= 0 ? this.statusIso : undefined,
+            details: idx.detailValues.length ? idx.detailValues.map(i => ({ label: cols[i].displayName, value: Visual.amount(row[i] as PrimitiveValue) })) : undefined,
             previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
         }));
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
@@ -923,7 +942,9 @@ export class Visual implements IVisual {
             });
         }
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
-        if (this.revMonth !== null && !revisions.has(this.revMonth)) this.revMonth = null;
+        if (this.hideRevisions || (this.revMonth !== null && !revisions.has(this.revMonth))) this.revMonth = null;
+        const revCount = (month: number) => this.hideRevisions ? 0 : revisions.get(month)?.length ?? 0;
+        this.tipEl.style.display = "none";
         // Keep the horizontal position when the panel is redrawn for the same row (e.g. a month click)
         const oldTrack = el.querySelector<HTMLElement>(".at-history-track");
         const keepScroll = oldTrack && el.dataset.id === this.historyId ? oldTrack.scrollLeft : null;
@@ -962,19 +983,7 @@ export class Visual implements IVisual {
         close.setAttribute("aria-label", "Close history");
         close.addEventListener("click", () => this.toggleHistory(null));
         head.append(title, who, arrows);
-        if (this.hasRevisionsField) {
-            const hide = document.createElement("label");
-            hide.className = "at-check at-history-hide";
-            const box = document.createElement("input");
-            box.type = "checkbox";
-            box.checked = this.hideRemoved;
-            box.addEventListener("change", () => {
-                this.hideRemoved = box.checked;
-                this.renderHistory();
-            });
-            hide.append(box, document.createTextNode("Hide removed"));
-            head.appendChild(hide);
-        }
+        if (this.hasRevisionsField) head.appendChild(this.historySettings());
         head.appendChild(close);
         el.appendChild(head);
 
@@ -989,23 +998,30 @@ export class Visual implements IVisual {
         track.className = "at-history-track";
         for (const item of groupOlder(entries, h.recentMonths.value)) {
             if (item.kind === "month") {
-                track.appendChild(this.historyItem(item.entry, label, revisions.get(item.entry.month)?.length ?? 0));
+                track.appendChild(this.historyItem(item.entry, label, revCount(item.entry.month)));
                 continue;
             }
             const open = this.openQuarters.has(item.key);
             const q = this.quarterItem(item.key, item.label, item.entries.length, open);
             q.dataset.quarter = item.key;
             track.appendChild(q);
-            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revisions.get(e.month)?.length ?? 0));
+            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revCount(e.month)));
         }
         el.appendChild(track);
-        // Newest is on the right: show it first when the line is wider than the visual
+        // Newest is on the right: show it first when the line is wider than the visual.
+        // Until the user scrolls, the line stays at the right end also when the panel
+        // gets its size later (in Power BI the first draw can come before the layout).
+        let stickRight = keepScroll === null;
         track.scrollLeft = keepScroll ?? track.scrollWidth;
         if (this.scrollToQuarter !== null) {
             const q = track.querySelector<HTMLElement>(`li[data-quarter="${this.scrollToQuarter}"]`);
-            if (q) track.scrollLeft = q.offsetLeft - track.offsetLeft;
+            if (q) {
+                track.scrollLeft = q.offsetLeft - track.offsetLeft;
+                stickRight = false;
+            }
             this.scrollToQuarter = null;
         }
+        const atRight = () => track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
         const update = () => {
             const overflow = track.scrollWidth > track.clientWidth + 2;
             arrows.style.visibility = overflow ? "" : "hidden";
@@ -1028,9 +1044,16 @@ export class Visual implements IVisual {
         };
         older.addEventListener("click", () => page(-1));
         newer.addEventListener("click", () => page(1));
-        track.addEventListener("scroll", update, { passive: true });
+        track.addEventListener("scroll", () => {
+            if (track.clientWidth > 0) stickRight = atRight();
+            this.tipEl.style.display = "none";
+            update();
+        }, { passive: true });
         this.trackObserver?.disconnect();
-        this.trackObserver = new ResizeObserver(update);
+        this.trackObserver = new ResizeObserver(() => {
+            if (stickRight) track.scrollLeft = track.scrollWidth;
+            update();
+        });
         this.trackObserver.observe(track);
         update();
         if (this.revMonth !== null) el.appendChild(this.revisionList(this.revMonth, revisions.get(this.revMonth) ?? [], label));
@@ -1095,11 +1118,25 @@ export class Visual implements IVisual {
 
         const list = document.createElement("ol");
         list.className = "at-rev-list";
+        // Detail values as their own columns, in the order they were saved
+        const labels: string[] = [];
+        for (const r of revs) for (const d of r.details) if (!labels.includes(d.label)) labels.push(d.label);
+        const grid = labels.length
+            ? `110px minmax(80px, 160px) 80px minmax(90px, 130px) repeat(${labels.length}, minmax(64px, 96px)) minmax(160px, 1fr)`
+            : "";
+        const colors = this.barColors();
+        const segments = this.barSegmentCount();
         const header = document.createElement("li");
         header.className = "at-rev-header";
-        for (const h of ["Submitted", "By", "Status as of", "Amount", "Comment"]) {
+        header.style.gridTemplateColumns = grid;
+        for (const h of ["Submitted", "By", "Status as of", "Amount", ...labels, "Comment"]) {
             const c = document.createElement("span");
-            c.textContent = h;
+            const i = labels.indexOf(h);
+            if (i >= 0) {
+                c.className = "at-rev-num";
+                if (i < segments) c.appendChild(this.swatch(colors[i]));
+            }
+            c.appendChild(document.createTextNode(h));
             header.appendChild(c);
         }
         list.appendChild(header);
@@ -1134,7 +1171,16 @@ export class Visual implements IVisual {
                 }
             }
             current = false;
-            li.append(when, who, status, amount, text);
+            li.style.gridTemplateColumns = grid;
+            li.append(when, who, status, amount);
+            for (const l of labels) {
+                const v = r.details.find(d => d.label === l)?.value;
+                const c = document.createElement("span");
+                c.className = "at-rev-amount at-rev-num";
+                c.textContent = !r.removed && v !== undefined && v !== null ? this.format.format(v, "#,0") : "";
+                li.appendChild(c);
+            }
+            li.appendChild(text);
             list.appendChild(li);
         }
         box.appendChild(list);
@@ -1214,11 +1260,138 @@ export class Visual implements IVisual {
             chips.appendChild(cat);
         }
         if (chips.childElementCount) li.appendChild(chips);
+        const bar = this.breakdownBar(e, label);
+        if (bar) li.appendChild(bar);
         const text = document.createElement("div");
         text.className = "at-history-text";
         text.textContent = e.comment ?? "";
         li.appendChild(text);
         return li;
+    }
+
+    /** Gear in the history header: "Hide revisions" and "Hide removed" (both on by default). */
+    private historySettings(): HTMLElement {
+        const wrap = document.createElement("span");
+        wrap.className = "at-history-settings";
+        const gear = document.createElement("button");
+        gear.type = "button";
+        gear.className = "at-history-gear" + (this.historyMenuOpen ? " on" : "");
+        gear.textContent = "⚙";
+        gear.title = "History settings";
+        gear.setAttribute("aria-label", "History settings");
+        gear.setAttribute("aria-haspopup", "true");
+        wrap.appendChild(gear);
+        const menu = () => {
+            const m = document.createElement("div");
+            m.className = "at-history-menu";
+            const option = (text: string, checked: boolean, set: (v: boolean) => void) => {
+                const l = document.createElement("label");
+                l.className = "at-check";
+                const box = document.createElement("input");
+                box.type = "checkbox";
+                box.checked = checked;
+                box.addEventListener("change", () => {
+                    set(box.checked);
+                    this.renderHistory();
+                });
+                l.append(box, document.createTextNode(text));
+                m.appendChild(l);
+            };
+            option("Hide revisions", this.hideRevisions, v => { this.hideRevisions = v; });
+            option("Hide removed", this.hideRemoved, v => { this.hideRemoved = v; });
+            return m;
+        };
+        if (this.historyMenuOpen) wrap.appendChild(menu());
+        gear.addEventListener("click", () => {
+            this.historyMenuOpen = !this.historyMenuOpen;
+            gear.classList.toggle("on", this.historyMenuOpen);
+            if (this.historyMenuOpen) wrap.appendChild(menu());
+            else wrap.querySelector(".at-history-menu")?.remove();
+        });
+        return wrap;
+    }
+
+    private barColors(): string[] {
+        const h = this.settings.historyCard;
+        return [h.color1, h.color2, h.color3, h.color4].map(c => c.value?.value || "#a19f9d");
+    }
+
+    private barSegmentCount(): number {
+        return Math.min(Math.max(Math.round(this.settings.historyCard.barSegments.value) || 0, 0), 4);
+    }
+
+    private swatch(color: string): HTMLElement {
+        const s = document.createElement("span");
+        s.className = "at-swatch";
+        s.style.background = color;
+        return s;
+    }
+
+    /**
+     * The saved detail values as a thin bar (the first "Breakdown bar values",
+     * e.g. the WIP age buckets). Hovering shows every detail value and the amount.
+     */
+    private breakdownBar(e: HistoryEntry, label: string): HTMLElement | null {
+        const n = this.barSegmentCount();
+        const parts = e.details.slice(0, n);
+        const total = parts.reduce((s, d) => s + Math.max(d.value ?? 0, 0), 0);
+        if (e.removed || !e.details.length || n === 0 || total <= 0) return null;
+        const colors = this.barColors();
+        const bar = document.createElement("div");
+        bar.className = "at-bar";
+        const fill = document.createElement("div");
+        fill.className = "at-bar-fill";
+        parts.forEach((d, i) => {
+            if ((d.value ?? 0) <= 0) return;
+            const s = document.createElement("span");
+            s.style.flex = String(d.value);
+            s.style.background = colors[i];
+            fill.appendChild(s);
+        });
+        bar.appendChild(fill);
+        bar.addEventListener("mouseenter", () => this.showBarTip(bar, e.details, n, label, e.amount));
+        bar.addEventListener("mouseleave", () => { this.tipEl.style.display = "none"; });
+        return bar;
+    }
+
+    private showBarTip(anchor: HTMLElement, details: DetailValue[], n: number, label: string, amount: number | null): void {
+        const tip = this.tipEl;
+        const colors = this.barColors();
+        tip.replaceChildren();
+        const row = (name: string, value: number | null, color?: string, strong = false) => {
+            const r = document.createElement("div");
+            r.className = "at-bar-tip-row" + (strong ? " total" : "");
+            if (color) r.appendChild(this.swatch(color));
+            const k = document.createElement("span");
+            k.textContent = name;
+            const v = document.createElement("span");
+            v.className = "v";
+            v.textContent = value === null ? "–" : this.format.format(value, "#,0");
+            r.append(k, v);
+            tip.appendChild(r);
+        };
+        const line = () => {
+            const hr = document.createElement("div");
+            hr.className = "at-bar-tip-line";
+            tip.appendChild(hr);
+        };
+        details.slice(0, n).forEach((d, i) => row(d.label, d.value, colors[i]));
+        const rest = details.slice(n);
+        if (rest.length) {
+            line();
+            rest.forEach(d => row(d.label, d.value));
+        }
+        if (amount !== null) {
+            line();
+            row(label || "Total", amount, undefined, true);
+        }
+        tip.style.display = "";
+        const a = anchor.getBoundingClientRect();
+        const w = tip.offsetWidth, h = tip.offsetHeight;
+        const left = Math.max(4, Math.min(a.left, window.innerWidth - w - 4));
+        const below = a.bottom + 6;
+        tip.style.left = `${left}px`;
+        tip.style.top = `${below + h > window.innerHeight - 4 ? Math.max(4, a.top - h - 6) : below}px`;
     }
 
     /** Shows or hides toolbar controls per Format › Verktøylinje; a hidden search/filter is cleared. */

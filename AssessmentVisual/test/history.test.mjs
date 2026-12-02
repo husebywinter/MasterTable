@@ -156,3 +156,39 @@ console.log("history tests passed");
     assert.equal(buildTimeline(hist, revs, 36, true).find(e => e.month === 202611).comment, "Fra Historikk");
     console.log("timeline-from-revisions tests passed");
 }
+
+// v1.9: details (JSON) before the comment, in both fields; older formats still read
+{
+    const { parseHistory, parseRevisions, parseDetails, buildTimeline, ROW_SEP, FIELD_SEP } = require("../.tmp/test/history.js");
+    const F = FIELD_SEP;
+    const json = JSON.stringify([{ label: "Gross WIP 0-30 Days", value: 770000 }, { label: "Net On Account", value: null }]);
+    const h = parseHistory(["202611", "2026-12-01T10:19:00", "a@x.no", "410000", "", "2026-11-30", json, "Hours [approved]"].join(F));
+    assert.equal(h[0].comment, "Hours [approved]");
+    assert.deepEqual(h[0].details, [{ label: "Gross WIP 0-30 Days", value: 770000 }, { label: "Net On Account", value: null }]);
+    const empty = parseHistory(["202611", "2026-12-01T10:19:00", "a@x.no", "1", "", "2026-11-30", "", "c"].join(F));
+    assert.equal(empty[0].comment, "c");
+    assert.deepEqual(empty[0].details, []);
+    const old = parseHistory(["202611", "2026-12-01T10:19:00", "a@x.no", "1", "", "2026-11-30", "Old comment"].join(F));
+    assert.equal(old[0].comment, "Old comment");
+    assert.deepEqual(old[0].details, []);
+
+    const r = parseRevisions([
+        ["202611", "2026-12-01T08:00:00", "2026-12-01T10:19:00", "a", "1", "0", "2026-11-30", "", json, "first"].join(F),
+        ["202611", "2026-12-01T10:19:00", "9999-12-31T00:00:00", "a", "2", "0", "2026-11-30", "", "", "second"].join(F)
+    ].join(ROW_SEP)).get(202611);
+    assert.equal(r[0].comment, "second");
+    assert.deepEqual(r[0].details, []);
+    assert.equal(r[1].comment, "first");
+    assert.equal(r[1].details.length, 2);
+    const oldRev = parseRevisions(["202611", "2026-12-01T08:00:00", "9999-12-31T00:00:00", "a", "1", "0", "2026-11-30", "", "only"].join(F)).get(202611);
+    assert.equal(oldRev[0].comment, "only");
+
+    // Timeline from Revisions keeps the details
+    const t = buildTimeline([], parseRevisions(["202611", "2026-12-01T08:00:00", "9999-12-31T00:00:00", "a", "1", "0", "2026-11-30", "", json, "x"].join(F)));
+    assert.equal(t[0].details.length, 2);
+
+    assert.deepEqual(parseDetails("not json"), []);
+    assert.deepEqual(parseDetails('{"a":1}'), []);
+    assert.deepEqual(parseDetails('[{"label":"A","value":"1"},{"value":2},null]'), [{ label: "A", value: null }]);
+    console.log("details tests passed");
+}

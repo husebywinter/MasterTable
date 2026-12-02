@@ -1,0 +1,51 @@
+-- ============================================================
+-- Driftsrapport Oppdrag – snapshot av detaljverdier (Vurderingstabell v1.9)
+--
+-- Legger til kolonnen Details i dbo.DriftOppdragComment (og historikken).
+-- Visualen lagrer der verdiene i «Detail values» (f.eks. Gross WIP 0-30 Days
+-- osv.) i det kommentaren lagres, som JSON. Viewene får DetailsAtComment.
+-- Eksisterende data beholdes. Trygt å kjøre flere ganger.
+--
+-- FØR DU STARTER: lukk Power BI Desktop. En åpen DirectQuery-rapport
+-- kan holde på tabellen og blokkere endringen.
+--
+-- Azure-portalen › SQL-databasen › Query editor.
+-- Ingen tekst skal være markert når du trykker Run.
+-- ============================================================
+
+
+-- ── KJØRING 1: legg til kolonnen ─────────────────────────────
+-- Lim inn bare denne blokken og trykk Run.
+-- Forventet: to rader (DriftOppdragComment og DriftOppdragCommentHistory).
+
+IF COL_LENGTH('dbo.DriftOppdragComment', 'Details') IS NULL
+    ALTER TABLE dbo.DriftOppdragComment ADD Details NVARCHAR(4000) NULL;
+
+SELECT OBJECT_NAME(object_id) AS tabell, name
+FROM sys.columns
+WHERE name = 'Details'
+  AND object_id IN (OBJECT_ID('dbo.DriftOppdragComment'), OBJECT_ID('dbo.DriftOppdragCommentHistory'));
+
+
+-- ── KJØRING 2: prosedyre og views ────────────────────────────
+-- Tøm editoren, lim inn HELE database/driftoppdrag_portal.sql
+-- (fra GitHub, Raw) og trykk Run.
+
+
+-- ── KJØRING 3: sjekk ─────────────────────────────────────────
+-- Kjør alene. Alle tre skal stå som «ok».
+-- (I EXEC, fordi SQL Server ellers sjekker kolonnene før viewene er oppdatert.)
+
+EXEC(N'SELECT
+    CASE WHEN COL_LENGTH(''dbo.vw_DriftOppdragComment'', ''DetailsAtComment'') IS NULL THEN ''MANGLER'' ELSE ''ok'' END AS vw_DriftOppdragComment,
+    CASE WHEN COL_LENGTH(''dbo.vw_DriftOppdragCommentHistory'', ''DetailsAtComment'') IS NULL THEN ''MANGLER'' ELSE ''ok'' END AS vw_DriftOppdragCommentHistory,
+    CASE WHEN OBJECT_DEFINITION(OBJECT_ID(''dbo.usp_SaveDriftOppdragComments'')) LIKE ''%$.details%'' THEN ''ok'' ELSE ''MANGLER'' END AS prosedyre;');
+
+
+-- ── Etterpå i Power BI ───────────────────────────────────────
+-- Power Query: vw_DriftOppdragComment og vw_DriftOppdragCommentHistory ›
+-- Refresh Preview, så kolonnen DetailsAtComment kommer med.
+-- Oppdater målene [Historikk] og [Revisjoner] fra DriftOppdrag_DAX.txt.
+-- Se etter at en ny kommentar er lagret:
+--   SELECT TOP 10 Report, MonthKey, CustomerNo, DetailsAtComment
+--   FROM dbo.vw_DriftOppdragComment ORDER BY ModifiedAt DESC;

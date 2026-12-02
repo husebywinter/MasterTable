@@ -1,5 +1,5 @@
 // ============================================================
-// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.6.1
+// Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.9.0
 //
 // Bytt ut før bruk:
 //   Kunde[Kundenummer]  -> kolonnen du bruker som Radnøkkel i visualen
@@ -91,8 +91,10 @@ RETURN
 // alle måneder: datofilteret og MonthAndYearName begrenser ikke historikken).
 // Visualen viser dem som tidslinje når man klikker på en rad
 // (Format › History, på som standard).
-// Format: måned ␟ tidspunkt ␟ bruker ␟ beløp ␟ kategori ␟ rapportdato ␟ kommentar,
+// Format: måned ␟ tidspunkt ␟ bruker ␟ beløp ␟ kategori ␟ rapportdato ␟ detaljer ␟ kommentar,
 // månedene skilt med ␞. Ikke endre skilletegnene.
+// Detaljer (v1.9) = DetailsAtComment: verdiene i «Detail values» da kommentaren
+// ble lagret. Krever DriftOppdrag_Details_SQL.txt; visualen viser dem som stolpe.
 
 Historikk =
 VAR felt = UNICHAR ( 9247 )    // ␟
@@ -110,6 +112,7 @@ RETURN
                     & FORMAT ( vw_DriftOppdragComment[AmountAtComment], "0" ) & felt
                     & vw_DriftOppdragComment[Category] & felt
                     & FORMAT ( vw_DriftOppdragComment[SnapshotDate], "yyyy-mm-dd" ) & felt
+                    & vw_DriftOppdragComment[DetailsAtComment] & felt
                     & vw_DriftOppdragComment[Comment],
                 rad,
                 vw_DriftOppdragComment[MonthKey], ASC
@@ -125,7 +128,7 @@ RETURN
 // tømt, for alle måneder. Klikk på en måned i historikken for å se dem.
 // Krever vw_DriftOppdragCommentHistory (DirectQuery, uten relasjon) og at
 // viewet er oppdatert med DriftOppdrag_Revisjoner_SQL.txt (kolonnen IsRemoval).
-// Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ rapportdato ␟ kategori ␟ kommentar,
+// Format: måned ␟ fra ␟ til ␟ bruker ␟ beløp ␟ tømt ␟ rapportdato ␟ kategori ␟ detaljer ␟ kommentar,
 // versjonene skilt med ␞. Ikke endre skilletegnene.
 
 Revisjoner =
@@ -148,6 +151,7 @@ RETURN
                     & IF ( vw_DriftOppdragCommentHistory[IsRemoval], "1", "0" ) & felt
                     & FORMAT ( vw_DriftOppdragCommentHistory[SnapshotDate], "yyyy-mm-dd" ) & felt
                     & vw_DriftOppdragCommentHistory[Category] & felt
+                    & vw_DriftOppdragCommentHistory[DetailsAtComment] & felt
                     & vw_DriftOppdragCommentHistory[Comment],
                 rad,
                 vw_DriftOppdragCommentHistory[ValidFrom], ASC
@@ -178,6 +182,8 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Infokolonner        Kundenavn
 //   Verdier             [WIP]                (per side: beløpsmålet)
 //                       [Endret], [Endret av] (valgfritt)
+//   Detail values       Gross WIP 0-30 Days … Net On Account (valgfritt; lagres
+//                       med kommentaren og vises som stolpe i historikken)
 //   Kommentar (lagret)  [Kommentar]
 //   Snapshot-beløp      [WIP]                (per side: beløpsmålet)
 //   Statusdato          [Statusdato]          (lagres også som SnapshotDate)

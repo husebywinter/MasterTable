@@ -108,6 +108,21 @@ assert.equal(f.format("abc"), "abc");
     assert.equal(m.buildPayload("b", "WIP", null).rows.length, 2);
 }
 
+// detail values: sent only with the field; kept for filtered-away rows
+{
+    const d = [{ label: "Gross WIP 0-30 Days", value: 770000 }, { label: "Net On Account", value: null }];
+    const m = new AssessmentModel([{ ...src(["202611", "100"]), details: d }, src(["202611", "300"])]);
+    m.setComment(rowId(["202611", "100"]), "a");
+    m.setComment(rowId(["202611", "300"]), "b");
+    let rows = m.buildPayload("b", "WIP", null).rows;
+    assert.deepEqual(rows.find(r => r.keys[1] === "100").details, d);
+    assert.equal("details" in rows.find(r => r.keys[1] === "300"), false, "no details without the field");
+    const other = new AssessmentModel([src(["202611", "999"])]);
+    other.carryEditsFrom(m);
+    rows = other.buildPayload("b", "WIP", null).rows;
+    assert.deepEqual(rows.find(r => r.keys[1] === "100").details, d, "filtered-away row keeps its details");
+}
+
 // snapshot date: sent only with the Statusdato field; kept for rows filtered away by a date change
 {
     const at = (keys, date) => ({ ...src(keys), amount: 10, snapshotDate: date });

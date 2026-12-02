@@ -2,7 +2,7 @@
 
 Rapporten har fire sider: WIP, Kundefordringer, Opp- og nedskrivninger og Risikoavsetninger. Brukerne kommenterer topp 10 kunder per måned. Kommentarene lagres i en **egen tabell** (`dbo.DriftOppdragComment`), atskilt fra `dbo.Assessment`. Sammen med hver kommentar lagres **beløpet brukeren så** da raden ble lagret.
 
-Samme Function App og samme visual (Vurderingstabell **v1.8.1.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
+Samme Function App og samme visual (Vurderingstabell **v1.9.0.0** eller nyere) brukes. Det eneste som skiller dem, er Function URL og Kontekst. Visualen er på engelsk fra v1.5 (knapper, meldinger, feltnavn og Format-panelet: Table, Toolbar, History, Write-back › Context).
 
 ## Tabellen
 
@@ -33,7 +33,7 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
   Under **Overview › Functions** skal du nå se **saveDriftOppdrag** i tillegg til saveAssessment. Den gamle tabellen fungerer som før.
 
 - [ ] **3. Importer den nye visualen**
-  [`AssessmentVisual/dist/…1.8.1.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
+  [`AssessmentVisual/dist/…1.9.0.0.pbiviz`](AssessmentVisual/dist/). I Power BI Desktop: **…** under Visualiseringer › *Import a visual from a file*. Den erstatter den gamle versjonen i rapporter der den allerede er brukt.
 
 - [ ] **4. Datamodellen**
   - **Hent viewet** `vw_DriftOppdragComment` (ett view for alle fire rapportene) med lagringsmodus **DirectQuery**. Faktatabellene kan fortsatt være Import. Du trenger **ingen relasjon** mellom viewet og resten av modellen; målene under kobler selv.
@@ -110,7 +110,13 @@ Gyldige rapportkoder (Kontekst): `WIP`, `Kundefordringer`, `OppNedskrivning`, `R
 
   **Format › History** (på som standard): legg målet `[Historikk]` fra [`DriftOppdrag_DAX.txt`](AssessmentVisual/dist/DriftOppdrag_DAX.txt) i feltet **History**. Under tabellen står «Click a customer to see the comment history» (historikken er på engelsk). Når brukeren klikker på en kunde, vises kundens kommentarer som en tidslinje fra eldst til nyest. Hvert punkt viser «Nov 26 · 30.11» (måneden kommentaren gjelder og rapportdatoen den ble skrevet mot, `SnapshotDate`), «Submitted 01.12.2026 10:19», hvem som lagret, og under det beløpet (med endring fra måneden før), kategori og kommentaren. Den nyeste er merket «Last» ved måneden. Det er det som står i `DriftOppdragComment` nå, én kommentar per måned for alle måneder (datofilteret begrenser ikke historikken), ikke alle tidligere versjoner (de ligger i `vw_DriftOppdragCommentHistory`). Klikk på raden igjen eller ✕ for å lukke. Uten feltet Historikk vises ingenting; slå av under Format › History om historikken ikke skal brukes. *Amount label* (standard: navnet på Snapshot amount), *Number of months* (standard 36) og *Recent months in detail* (standard 6) kan endres. Eldre måneder samles i kvartaler til venstre («Q1 26 ▸ · 2 comments»); klikk for å åpne eller lukke. Et kvartal deles aldri: faller grensen midt i et, vises hele kvartalet som enkeltmåneder. Ingen endring i database eller funksjon.
 
-  **Revisjoner** (valgfritt): kjør [`DriftOppdrag_Revisjoner_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Revisjoner_SQL.txt) (oppdaterer `vw_DriftOppdragCommentHistory`, ingen data endres), hent viewet inn med DirectQuery uten relasjon, og legg målet `[Revisjoner]` i feltet **Revisions**. Hvert punkt i historikken viser «Status Nov 26 · 30.11», «Submitted …», e-post og antall versjoner («3 rev.»). Måneden er klikkbar: den åpner «Comment revisions» under tidslinjen med alle versjonene, nyeste først (Submitted, By, Status as of, Amount, Comment), «Current» på gjeldende. «Hide removed» (huket av som standard) skjuler tømte kommentarer; uten haken vises «Removed» med hvem som tømte, og tømte måneder kommer tilbake i tidslinjen.
+  **Revisjoner** (valgfritt): kjør [`DriftOppdrag_Revisjoner_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Revisjoner_SQL.txt) (oppdaterer `vw_DriftOppdragCommentHistory`, ingen data endres), hent viewet inn med DirectQuery uten relasjon, og legg målet `[Revisjoner]` i feltet **Revisions**. Hvert punkt i historikken viser «Status Nov 26 · 30.11», «Submitted …», e-post og antall versjoner («3 rev.»). Tannhjulet (⚙) oppe til høyre i historikken har to valg, begge huket av som standard:
+  - **Hide revisions**: skjuler «3 rev.», og månedene er ikke klikkbare. Uten haken åpner et klikk på måneden «Comment revisions» under tidslinjen med alle versjonene, nyeste først (Submitted, By, Status as of, Amount, detaljverdiene, Comment), «Current» på gjeldende.
+  - **Hide removed**: skjuler tømte kommentarer. Uten haken vises «Removed» med hvem som tømte, og tømte måneder kommer tilbake i tidslinjen.
+
+  Tidslinjen starter alltid helt til høyre (nyeste). Er det flere måneder enn det er plass til, blar **‹ ›** i hjørnet bakover og fremover.
+
+  **Breakdown (v1.9, valgfritt):** verdiene i **Detail values** (f.eks. Gross WIP 0-30 / 31-60 / 61-90 / 91+ Days, Gross WIP, Net On Account) lagres sammen med kommentaren (`DetailsAtComment`). I historikken vises de første fire som en tynn stolpe under beløpet (grønn, gul, oransje, rød). Hold musepekeren over stolpen for å se alle verdiene og Total WIP nederst. Antall verdier i stolpen og fargene endres under *Format › History* (*Breakdown bar values*, *Bar color 1-4*). Krever [`DriftOppdrag_Details_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Details_SQL.txt), Refresh Preview i Power Query og de nye målene `[Historikk]` og `[Revisjoner]`. Kommentarer lagret før dette har ingen stolpe.
 
   **Topp 10:** Filtre på visualen › `Kundenummer` › *Topp N* › 10 etter `[WIP]`. For opp- og nedskrivninger: etter et mål med `ABS ( … )`, så store nedskrivninger også kommer med.
 
@@ -137,6 +143,10 @@ Alle kan endre og tømme alle rader. Den som lagrer sist, vinner; det gis ingen 
 - Faller en kunde ut av topp 10 neste måned, ligger kommentaren trygt på sin måned.
 - Brukes ikke feltet *Snapshot-beløp*, lagres `Amount` som tom. Uten feltet *Statusdato* lagres `SnapshotDate` som tom.
 
+## Tømme tabellene
+
+[`DriftOppdrag_Tom_tabeller_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Tom_tabeller_SQL.txt) sletter kommentarer, all historikk og lagringsloggen, for alle rapporter eller én (`@Rapport`). Kjørt som det er, viser det bare hvor mange rader som ville blitt slettet. Det sletter først når `@Bekreft = N'TØM'`. Kan ikke angres. Lukk Power BI Desktop først.
+
 Historikk for én rad:
 ```sql
 SELECT * FROM dbo.vw_DriftOppdragCommentHistory
@@ -148,7 +158,7 @@ WHERE Report = N'WIP' AND RowKey = N'202611|100234' ORDER BY ValidFrom;
 Versjon 1.2 og eldre la et usynlig kontrolltegn i oppdater-filteret. Filteret lagres i rapporten og sendes med i spørringen via gatewayen, som er XML, og der er tegnet ulovlig. Desktop merket ingenting.
 
 Rettet i **v1.3.0.0**. For rapporter som allerede har det gamle filteret:
-1. Importer `…1.8.1.0.pbiviz` (eller nyere) i Power BI Desktop.
+1. Importer `…1.9.0.0.pbiviz` (eller nyere) i Power BI Desktop.
 2. Åpne hver side med Vurderingstabell, så visualen laster data. Den bytter da ut det gamle filteret automatisk.
 3. **Lagre** rapporten og publiser på nytt.
 

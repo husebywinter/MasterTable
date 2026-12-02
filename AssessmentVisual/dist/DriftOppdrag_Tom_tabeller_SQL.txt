@@ -1,0 +1,62 @@
+-- ============================================================
+-- Driftsrapport Oppdrag – tøm kommentartabellene
+--
+-- Sletter kommentarer, all historikk (revisjoner) og lagringsloggen,
+-- for alle rapporter eller én rapport. KAN IKKE ANGRES.
+-- Kategorier og rapportlisten (DriftOppdragCategory/-Report) beholdes.
+--
+-- Slik:
+--   1. Lukk Power BI Desktop (DirectQuery kan blokkere tabellen).
+--   2. Kjør skriptet som det er: det viser bare hvor mange rader som
+--      ville blitt slettet. Ingenting slettes.
+--   3. Sett @Rapport (eller la den stå NULL = alle) og @Bekreft = N'TØM',
+--      og kjør på nytt. Til slutt vises antallet som er igjen (0).
+--
+-- Azure-portalen › SQL-databasen › Query editor.
+-- Ingen tekst skal være markert når du trykker Run.
+-- ============================================================
+
+DECLARE @Rapport NVARCHAR(50) = NULL;   -- NULL = alle, ellers N'WIP', N'Kundefordringer', N'OppNedskrivning' eller N'Risiko'
+DECLARE @Bekreft NVARCHAR(10) = N'';     -- skriv N'TØM' for å slette
+
+IF @Rapport IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragReport WHERE Code = @Rapport)
+    THROW 50400, 'Ukjent @Rapport. Bruk NULL, WIP, Kundefordringer, OppNedskrivning eller Risiko.', 1;
+
+IF @Bekreft = N'TØM'
+BEGIN
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        -- Historikktabellen kan bare endres med versjonering av
+        ALTER TABLE dbo.DriftOppdragComment SET (SYSTEM_VERSIONING = OFF);
+        -- I EXEC: SQL Server avviser ellers DELETE mot historikken før versjoneringen er slått av
+        EXEC sp_executesql N'
+            DELETE dbo.DriftOppdragComment        WHERE @r IS NULL OR Report = @r;
+            DELETE dbo.DriftOppdragCommentHistory WHERE @r IS NULL OR Report = @r;
+            DELETE dbo.DriftOppdragSaveBatch      WHERE @r IS NULL OR Report = @r;',
+            N'@r NVARCHAR(50)', @r = @Rapport;
+        ALTER TABLE dbo.DriftOppdragComment SET (SYSTEM_VERSIONING = ON (
+            HISTORY_TABLE = dbo.DriftOppdragCommentHistory, DATA_CONSISTENCY_CHECK = ON));
+        COMMIT;
+        PRINT N'Tømt: ' + ISNULL(@Rapport, N'alle rapporter');
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK;
+        THROW;
+    END CATCH;
+END
+ELSE
+    PRINT N'Ingenting slettet. Sett @Bekreft = N''TØM'' for å slette radene under.';
+
+-- Antall rader (før: det som ville blitt slettet; etter: det som er igjen)
+SELECT N'DriftOppdragComment' AS tabell, Report, COUNT(*) AS rader
+FROM dbo.DriftOppdragComment WHERE @Rapport IS NULL OR Report = @Rapport GROUP BY Report
+UNION ALL
+SELECT N'DriftOppdragCommentHistory', Report, COUNT(*)
+FROM dbo.DriftOppdragCommentHistory WHERE @Rapport IS NULL OR Report = @Rapport GROUP BY Report
+UNION ALL
+SELECT N'DriftOppdragSaveBatch', Report, COUNT(*)
+FROM dbo.DriftOppdragSaveBatch WHERE @Rapport IS NULL OR Report = @Rapport GROUP BY Report
+ORDER BY tabell, Report;
+
+-- Versjonering skal være på igjen (SYSTEM_VERSIONED_TEMPORAL_TABLE)
+SELECT name, temporal_type_desc FROM sys.tables WHERE name = N'DriftOppdragComment';

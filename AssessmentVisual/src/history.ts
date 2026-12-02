@@ -5,16 +5,18 @@
  * dbo.DriftOppdragComment (one row per month), sent by the [Historikk]
  * measure as one text value:
  *
- *   month ␟ modifiedAt ␟ modifiedBy ␟ amount ␟ category ␟ snapshotDate ␟ comment ␞ next month …
+ *   month ␟ modifiedAt ␟ modifiedBy ␟ amount ␟ category ␟ snapshotDate ␟ details ␟ comment ␞ next month …
  *
  * snapshotDate (YYYY-MM-DD, the report date when the comment was saved) came
- * in v1.4.1; the v1.4 measure without it is still read.
+ * in v1.4.1, details (JSON list of the detail values, see parseDetails) in
+ * v1.9; the older measures without them are still read.
  *
  * ␞ (U+241E) separates months and ␟ (U+241F) fields: printable symbols that
  * do not occur in normal comments. No Power BI dependencies.
  */
 
 import { parseIsoDateTime } from "./format";
+import { DetailValue } from "./model";
 
 export const ROW_SEP = "␞";
 export const FIELD_SEP = "␟";
@@ -28,6 +30,8 @@ export interface HistoryEntry {
     category: string | null;
     /** Report date when the comment was saved (SnapshotDate). */
     snapshotDate: Date | null;
+    /** The detail values when the comment was saved (empty when not saved). */
+    details: DetailValue[];
     comment: string | null;
     /** Change in amount from the month before (when both have an amount). */
     delta: number | null;
@@ -55,6 +59,31 @@ function parseDate(s: string | undefined): Date | null {
     return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
 }
 
+/** A details field: empty, or a JSON list starting with "[". */
+const isDetails = (s: string | undefined) => {
+    const t = (s ?? "").trim();
+    return t === "" || (t.startsWith("[") && t.endsWith("]"));
+};
+
+/**
+ * DetailsAtComment: [{"label":"Gross WIP 0-30 Days","value":770000}, …].
+ * Anything that is not such a list gives an empty list.
+ */
+export function parseDetails(s: string | undefined | null): DetailValue[] {
+    const t = (s ?? "").trim();
+    if (!t) return [];
+    try {
+        const v: unknown = JSON.parse(t);
+        if (!Array.isArray(v)) return [];
+        return v
+            .filter((x): x is { label: unknown; value: unknown } => !!x && typeof x === "object")
+            .filter(x => typeof x.label === "string" && x.label.trim() !== "")
+            .map(x => ({ label: String(x.label), value: typeof x.value === "number" && Number.isFinite(x.value) ? x.value : null }));
+    } catch {
+        return [];
+    }
+}
+
 /** "Nov 26" */
 export function shortMonth(key: number): string {
     return `${SHORT[(key % 100) - 1]} ${String(Math.floor(key / 100) % 100).padStart(2, "0")}`;
@@ -70,8 +99,10 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
         const f = part.split(FIELD_SEP);
         const month = Number((f[0] ?? "").trim());
         if (!/^\d{6}$/.test(String(month)) || month % 100 < 1 || month % 100 > 12) continue;
-        // v1.4.1 measure: 7 fields, the 6th a date or empty
+        // v1.4.1 measure: 7 fields, the 6th a date or empty; v1.9: 8 fields, the 7th the details
         const hasDate = f.length >= 7 && /^(\d{4}-\d{2}-\d{2})?$/.test((f[5] ?? "").trim());
+        const hasDetails = hasDate && f.length >= 8 && isDetails(f[6]);
+        const first = hasDetails ? 7 : hasDate ? 6 : 5;
         const entry: HistoryEntry = {
             month,
             at: parseIsoDateTime((f[1] ?? "").trim()),
@@ -79,8 +110,9 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
             amount: amount(f[3]),
             category: text(f[4]),
             snapshotDate: hasDate ? parseDate(f[5]) : null,
+            details: hasDetails ? parseDetails(f[6]) : [],
             // The comment is last, so a separator inside it cannot shift the other fields
-            comment: text(f.slice(hasDate ? 6 : 5).join(FIELD_SEP)),
+            comment: text(f.slice(first).join(FIELD_SEP)),
             delta: null,
             latest: false,
             removed: false
@@ -102,9 +134,9 @@ export function parseHistory(v: unknown, max = 12): HistoryEntry[] {
  * The Revisions field: every version of the customer's comments, from the
  * [Revisjoner] measure over vw_DriftOppdragCommentHistory:
  *
- *   month ␟ validFrom ␟ validTo ␟ modifiedBy ␟ amount ␟ isRemoval ␟ snapshotDate ␟ category ␟ comment ␞ …
+ *   month ␟ validFrom ␟ validTo ␟ modifiedBy ␟ amount ␟ isRemoval ␟ snapshotDate ␟ category ␟ details ␟ comment ␞ …
  *
- * snapshotDate came in v1.6.1; the v1.6 measure without it is still read.
+ * snapshotDate came in v1.6.1 and details in v1.9; older measures are still read.
  */
 export interface Revision {
     at: Date | null;
@@ -113,6 +145,8 @@ export interface Revision {
     /** Report date the version was written against (SnapshotDate). */
     snapshotDate: Date | null;
     category: string | null;
+    /** The detail values when the version was saved (empty when not saved). */
+    details: DetailValue[];
     comment: string | null;
     /** The comment was cleared at `at` (by `by` when known). */
     removed: boolean;
@@ -125,7 +159,7 @@ const isOpen = (d: Date | null) => !d || d.getFullYear() >= 9999;
 export function parseRevisions(v: unknown): Map<number, Revision[]> {
     const out = new Map<number, Revision[]>();
     if (typeof v !== "string" || !v.trim()) return out;
-    type Version = { from: Date | null; to: Date | null; by: string | null; amount: number | null; removal: boolean; snapshotDate: Date | null; category: string | null; comment: string | null };
+    type Version = { from: Date | null; to: Date | null; by: string | null; amount: number | null; removal: boolean; snapshotDate: Date | null; category: string | null; details: DetailValue[]; comment: string | null };
     const byMonth = new Map<number, Version[]>();
     for (const part of v.split(ROW_SEP)) {
         const f = part.split(FIELD_SEP);
@@ -134,6 +168,8 @@ export function parseRevisions(v: unknown): Map<number, Revision[]> {
         const list = byMonth.get(month) ?? [];
         // v1.6.1 measure: 9 fields, the 7th a date or empty
         const d = f.length >= 9 && /^(\d{4}-\d{2}-\d{2})?$/.test((f[6] ?? "").trim()) ? 1 : 0;
+        // v1.9 measure: 10 fields, the 9th the details
+        const x = d && f.length >= 10 && isDetails(f[8]) ? 1 : 0;
         list.push({
             from: parseIsoDateTime((f[1] ?? "").trim()),
             to: parseIsoDateTime((f[2] ?? "").trim()),
@@ -142,7 +178,8 @@ export function parseRevisions(v: unknown): Map<number, Revision[]> {
             removal: /^(1|true)$/i.test((f[5] ?? "").trim()),
             snapshotDate: d ? parseDate(f[6]) : null,
             category: text(f[6 + d]),
-            comment: text(f.slice(7 + d).join(FIELD_SEP))
+            details: x ? parseDetails(f[8]) : [],
+            comment: text(f.slice(7 + d + x).join(FIELD_SEP))
         });
         byMonth.set(month, list);
     }
@@ -152,14 +189,14 @@ export function parseRevisions(v: unknown): Map<number, Revision[]> {
         const revs: Revision[] = [];
         list.forEach((r, i) => {
             if (r.removal) {
-                revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: null, category: null, comment: null, removed: true });
+                revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: null, category: null, details: [], comment: null, removed: true });
                 return;
             }
-            revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: r.snapshotDate, category: r.category, comment: r.comment, removed: false });
+            revs.push({ at: r.from, by: r.by, amount: r.amount, snapshotDate: r.snapshotDate, category: r.category, details: r.details, comment: r.comment, removed: false });
             // Ended without a next version (rows cleared before the delete-stamp existed): removed, by unknown
             const next = list[i + 1];
             if (!isOpen(r.to) && !(next && time(next.from) === time(r.to))) {
-                revs.push({ at: r.to, by: null, amount: null, snapshotDate: null, category: null, comment: null, removed: true });
+                revs.push({ at: r.to, by: null, amount: null, snapshotDate: null, category: null, details: [], comment: null, removed: true });
             }
         });
         out.set(month, revs.reverse());
@@ -179,7 +216,7 @@ export function withRemoved(entries: HistoryEntry[], revisions: Map<number, Revi
         const last = revs[0];
         if (months.has(month) || !last?.removed) return;
         const before = revs.find(r => !r.removed);
-        all.push({ month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: before?.snapshotDate ?? null, comment: null, delta: null, latest: false, removed: true });
+        all.push({ month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: before?.snapshotDate ?? null, details: [], comment: null, delta: null, latest: false, removed: true });
     });
     all.sort((a, b) => a.month - b.month);
     if (all.length) all[all.length - 1].latest = true;
@@ -248,8 +285,8 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
         if (!last || byMonth.has(month)) return;
         const dated = revs.find(r => !r.removed && r.snapshotDate)?.snapshotDate ?? null;
         byMonth.set(month, last.removed
-            ? { month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: dated, comment: null, delta: null, latest: false, removed: true }
-            : { month, at: last.at, by: last.by, amount: last.amount, category: last.category, snapshotDate: last.snapshotDate ?? dated, comment: last.comment, delta: null, latest: false, removed: false });
+            ? { month, at: last.at, by: last.by, amount: null, category: null, snapshotDate: dated, details: [], comment: null, delta: null, latest: false, removed: true }
+            : { month, at: last.at, by: last.by, amount: last.amount, category: last.category, snapshotDate: last.snapshotDate ?? dated, details: last.details, comment: last.comment, delta: null, latest: false, removed: false });
     });
     let all = Array.from(byMonth.values()).sort((a, b) => a.month - b.month);
     if (hideRemoved) all = all.filter(e => !e.removed);

@@ -162,6 +162,9 @@ class ToolbarCard extends FormattingSettingsCard {
 }
 
 /** Comment timeline for the clicked row, from the Historikk field. */
+const color = (name: string, displayName: string, value: string) =>
+    new formattingSettings.ColorPicker({ name, displayName, value: { value } });
+
 class HistoryCard extends FormattingSettingsCard {
     show = toggle("show", "Show history on click", true, "Click a row to see the customer's comments per month. Needs the History field.");
 
@@ -187,9 +190,22 @@ class HistoryCard extends FormattingSettingsCard {
         value: 6
     });
 
+    barSegments = new formattingSettings.NumUpDown({
+        name: "barSegments",
+        displayName: "Breakdown bar values",
+        description: "The first Detail values drawn as a bar under the amount (0-4, 0 = no bar). The rest are only listed in the tooltip.",
+        value: 4
+    });
+
+    color1 = color("color1", "Bar color 1", "#66BEA1");
+    color2 = color("color2", "Bar color 2", "#EFD866");
+    color3 = color("color3", "Bar color 3", "#F8992E");
+    color4 = color("color4", "Bar color 4", "#E6554A");
+
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries, this.recentMonths];
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.maxEntries, this.recentMonths,
+        this.barSegments, this.color1, this.color2, this.color3, this.color4];
 }
 
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
