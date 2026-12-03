@@ -551,3 +551,13 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 /* Net On Account always visible in the age split, also when it is small */
 .at-year-neg span { min-width: 4px; }
 .at-bar-fill span.net { min-width: 4px; flex-shrink: 0; }
+
+// ── Month view (v1.17): ▾ by a customer shows a row per month ─────────────
+.at-drill {
+    font: inherit; font-size: 11px; line-height: 1; border: 0; background: none; color: @muted;
+    cursor: pointer; padding: 0 5px 0 0; width: 16px;
+    &:hover { color: @sel; }
+}
+.at-table tr.repeat td.c-label { color: transparent; }
+.at-table td.c-date { padding: 1px 4px; }
+.at-table td.c-date input { font: inherit; border: 1px solid @head-border; padding: 0 3px; color: @text; background: #fff; }

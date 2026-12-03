@@ -83,7 +83,7 @@ export class Visual implements IVisual {
 
     private readonly titleEl: HTMLElement;
     /** Role of each visible column, for hiding key and detail columns without reloading the data. */
-    private columnRoles: Array<"key" | "detail" | "after" | "other"> = [];
+    private columnRoles: Array<"key" | "info" | "detail" | "after" | "month" | "date" | "other"> = [];
     private readonly statusEl: HTMLElement;
     private readonly messageEl: HTMLElement;
     private readonly diagEl: HTMLElement;
@@ -170,6 +170,13 @@ export class Visual implements IVisual {
     private readonly tipEl: HTMLElement;
     private hasHistoryField = false;
     private hasRevisionsField = false;
+    /** Month view (v1.17): the customer (row key without the month) whose months fill the table; null = all customers. */
+    private drillCustomer: string | null = null;
+    /** Position of the Month column in the month view (newest first), -1 otherwise. */
+    private drillMonthCol = -1;
+    /** Dates picked in the month view, per row id (YYYY-MM-DD). */
+    private readonly drillDates = new Map<string, string>();
+    private lastDataView: DataView | undefined;
     private snapshotHeader = "";
 
     constructor(options: VisualConstructorOptions) {
@@ -247,7 +254,9 @@ export class Visual implements IVisual {
                 if (prev) this.edit(id, () => this.model.setComment(id, prev.text));
             },
             onSave: () => void this.save(),
-            onRowClick: id => this.toggleHistory(id)
+            onRowClick: id => this.toggleHistory(id),
+            onDrill: id => this.toggleDrill(id),
+            onDate: (id, v) => this.setDate(id, v)
         });
 
         this.historyEl = document.createElement("div");
@@ -316,6 +325,7 @@ export class Visual implements IVisual {
                     return;   // update() is called again with the next segment
                 }
                 this.noteRefreshed();
+                this.lastDataView = dataView;
                 this.loadData(dataView);
                 this.replaceOldFilter(options, dataView);
             }
@@ -349,8 +359,8 @@ export class Visual implements IVisual {
         const idx = Visual.indexColumns(cols);
         this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
-        this.columnRoles = idx.shown.map(i => idx.keys.includes(i) ? "key" : idx.detailValues.includes(i) ? "detail" : idx.afterComment.includes(i) ? "after" : "other");
-        this.applyColumnFlags();
+        this.columnRoles = idx.shown.map((i, n) => idx.keys.includes(i) ? "key" : n < idx.labelCount ? "info"
+            : idx.detailValues.includes(i) ? "detail" : idx.afterComment.includes(i) ? "after" : "other");
         this.formats = idx.shown.map(i => (cols[i].roles?.values || cols[i].roles?.detailValues || cols[i].roles?.afterComment ? cols[i].format : undefined));
         this.valueColumns = idx.shown
             .map((i, col) => ({ c: cols[i], col }))
@@ -363,8 +373,10 @@ export class Visual implements IVisual {
             : undefined;
         // Period field: every customer x month comes in; the table shows the newest month
         this.monthly = new Map();
+        const allRows = rows;
+        let months: Array<number | null> = [];
         if (idx.period >= 0) {
-            const months = rows.map(r => periodKey(Visual.cell(r[idx.period])));
+            months = rows.map(r => periodKey(Visual.cell(r[idx.period])));
             this.periods = Array.from(new Set(months.filter((m): m is number => m !== null))).sort((a, b) => a - b);
             this.selectedPeriod = pickPeriod(this.periods, null);
             rows.forEach((r, i) => {
@@ -391,19 +403,63 @@ export class Visual implements IVisual {
         this.snapshotHeader = idx.snapshot >= 0 ? cols[idx.snapshot].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
         const monthOfRows = this.selectedPeriod ?? this.statusMonth;
-        const month = monthOfRows !== null ? [String(monthOfRows)] : [];
-        const source: SourceRow[] = rows.map(row => ({
-            keys: [...month, ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))],
-            cells: idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i])),
-            sort: idx.shown.map(i => Visual.sortValue(Visual.cell(row[i]))),
-            raw: idx.shown.map(i => (Visual.isBlank(row[i]) ? null : Visual.cell(row[i]) as RawValue)),
-            category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
-            comment: Visual.text(row[idx.comment]),
-            amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
-            snapshotDate: idx.statusDate >= 0 ? this.statusIso : undefined,
-            details: detailsOf(row),
-            previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
-        }));
+        let rowMonths: Array<number | null> = rows.map(() => monthOfRows);
+        // Month view: one customer, a row per month
+        const drill = this.drillRows(allRows, months, customerOf, idx);
+        if (drill) {
+            rows = drill.rows;
+            rowMonths = drill.months;
+        } else {
+            this.drillCustomer = null;
+        }
+        const dated = drill !== null && idx.statusDate >= 0;
+        this.drillMonthCol = drill ? idx.labelCount : -1;
+        if (drill) {
+            const at = idx.labelCount;
+            this.columns.splice(at, 0, { header: "Month", numeric: false });
+            this.columnRoles.splice(at, 0, "month");
+            this.formats.splice(at, 0, undefined);
+            this.valueColumns.forEach(v => { if (v.col >= at) v.col++; });
+            if (dated) {
+                this.columns.push({ header: "Date", numeric: false });
+                this.columnRoles.push("date");
+                this.formats.push(undefined);
+            }
+        }
+        this.applyColumnFlags();
+        const today = new Date();
+        const thisMonth = monthKey(today);
+        // The month view's date: the last day of the month, today for this month
+        const defaultDate = (m: number) => m === thisMonth ? isoDate(today) : isoDate(new Date(Math.floor(m / 100), m % 100, 0));
+        const source: SourceRow[] = rows.map((row, n) => {
+            const m = rowMonths[n];
+            const keys = [...(m !== null ? [String(m)] : []), ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))];
+            const id = rowId(keys);
+            const date = idx.statusDate < 0 ? undefined
+                : this.drillDates.get(id) ?? (drill && m !== null ? defaultDate(m) : this.statusIso);
+            const cells = idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i]));
+            const sort = idx.shown.map(i => Visual.sortValue(Visual.cell(row[i])));
+            const raw = idx.shown.map(i => (Visual.isBlank(row[i]) ? null : Visual.cell(row[i]) as RawValue));
+            if (drill) {
+                cells.splice(idx.labelCount, 0, m !== null ? shortMonth(m) : "");
+                sort.splice(idx.labelCount, 0, m);
+                raw.splice(idx.labelCount, 0, m !== null ? shortMonth(m) : null);
+                if (dated) {
+                    cells.push(date ?? "");
+                    sort.push(date ?? null);
+                    raw.push(date ?? null);
+                }
+            }
+            return {
+                keys, cells, sort, raw,
+                category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
+                comment: Visual.text(row[idx.comment]),
+                amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
+                snapshotDate: date,
+                details: detailsOf(row),
+                previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
+            };
+        });
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
             label: r.cells.slice(0, idx.labelCount).join(" · "),
             value: idx.history >= 0 ? rows[i][idx.history] : null,
@@ -412,7 +468,9 @@ export class Visual implements IVisual {
         }]));
         // The open history follows the customer to the chosen month
         if (this.historyCustomer !== null) {
-            const hit = source.findIndex((_, i) => customerOf(rows[i]) === this.historyCustomer);
+            const mine = (i: number) => customerOf(rows[i]) === this.historyCustomer;
+            const exact = source.findIndex((_, i) => mine(i) && rowMonths[i] === monthOfRows);
+            const hit = exact >= 0 ? exact : source.findIndex((_, i) => mine(i));
             if (hit >= 0) this.historyId = rowId(source[hit].keys);
         }
         const overlaid = applySaved(source, this.saved);
@@ -426,6 +484,46 @@ export class Visual implements IVisual {
         this.conflicts.forEach((_, id) => { if (!fresh.row(id)) this.conflicts.delete(id); });
         this.model = fresh;
         this.showMessage(fresh.isEmpty ? "No data for the current filter." : "");
+    }
+
+    /**
+     * The month view's rows: the customer's rows of the rolling 14 months, and a row (no values yet) for
+     * every month without one, up to this month (in Dec 2026 with Nov 2026 shown: Dec 2026 too).
+     * Null when the view is off, or the customer is not in the data.
+     */
+    private drillRows(all: powerbi.DataViewTableRow[], months: Array<number | null>,
+        customerOf: (r: powerbi.DataViewTableRow) => string, idx: ColumnIndex): { rows: powerbi.DataViewTableRow[]; months: number[] } | null {
+        if (this.drillCustomer === null || this.selectedPeriod === null) return null;
+        const span = yearWindow(this.selectedPeriod);
+        const byMonth = new Map<number, powerbi.DataViewTableRow>();
+        all.forEach((r, i) => {
+            const m = months[i];
+            if (m !== null && m >= span.from && m <= span.current && !byMonth.has(m) && customerOf(r) === this.drillCustomer) byMonth.set(m, r);
+        });
+        if (byMonth.size === 0) return null;
+        const template = byMonth.get(span.current) ?? Array.from(byMonth.values())[0];
+        // A month without data keeps the customer's columns (and the customer's history), nothing else
+        const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history, idx.revisions]);
+        const blank = template.map((v, i) => keep.has(i) ? v : null);
+        const last = Math.max(span.current, monthKey(new Date()));
+        for (let m = span.from; m <= last; m = addMonths(m, 1)) if (!byMonth.has(m)) byMonth.set(m, blank);
+        const list = Array.from(byMonth.keys()).sort((a, b) => b - a);
+        return { rows: list.map(m => byMonth.get(m)), months: list };
+    }
+
+    /** ▾ by a customer: the table shows that customer's months; ▴ goes back to every customer. */
+    private toggleDrill(id: string): void {
+        const customer = this.historyRows.get(id)?.customer ?? null;
+        this.drillCustomer = this.drillCustomer === null ? customer : null;
+        this.loadData(this.lastDataView);
+        this.render();
+    }
+
+    /** A date picked in the month view: kept for the row and saved with its comment. */
+    private setDate(id: string, value: string): void {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+        this.drillDates.set(id, value);
+        this.edit(id, () => this.model.setSnapshotDate(id, value));
     }
 
     /**
@@ -487,7 +585,9 @@ export class Visual implements IVisual {
             const role = this.columnRoles[i];
             c.hidden = (role === "key" && !showKeys);
             c.detail = role === "detail";
-            c.after = role === "after";
+            c.after = role === "after" || role === "date";
+            c.label = role === "key" || role === "info";
+            c.date = role === "date";
         });
     }
 
@@ -947,8 +1047,10 @@ export class Visual implements IVisual {
                 statusMonth: this.statusMonth,
                 fontSize: Math.min(Math.max(t.fontSize.value, 8), 24),
                 conflicts: this.conflicts,
-                defaultSort: this.defaultSort(),
-                clickable: this.historyEnabled()
+                // The month view: newest month first
+                defaultSort: this.drillMonthCol >= 0 ? { col: this.drillMonthCol, dir: -1 } : this.defaultSort(),
+                clickable: this.historyEnabled(),
+                drill: this.selectedPeriod === null ? null : this.drillCustomer !== null ? "up" : "down"
             });
         }
         this.renderHistory();

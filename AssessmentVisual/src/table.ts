@@ -12,6 +12,10 @@ export interface Column {
     after?: boolean;
     /** A "Detail values" column (grey). */
     detail?: boolean;
+    /** A key or info column (the customer); left blank on the later rows of the month view. */
+    label?: boolean;
+    /** An editable date (YYYY-MM-DD in the cell): the month view's Date column. */
+    date?: boolean;
 }
 
 export interface TableOptions {
@@ -31,6 +35,8 @@ export interface TableOptions {
     defaultSort?: { col: number; dir: 1 | -1 } | null;
     /** Rows can be clicked (history timeline is on). */
     clickable?: boolean;
+    /** Month view arrow: "down" on every row (open a customer's months), "up" on the first row (back). */
+    drill?: "down" | "up" | null;
 }
 
 export interface TableCallbacks {
@@ -42,6 +48,10 @@ export interface TableCallbacks {
     onSave(): void;
     /** A click on the row outside the input fields (history timeline). */
     onRowClick?(id: string): void;
+    /** The ▾ / ▴ arrow by the customer. */
+    onDrill?(id: string): void;
+    /** A date picked in the Date column. */
+    onDate?(id: string, value: string): void;
 }
 
 /** Filter for the category column: all, without category, or one category. */
@@ -234,7 +244,7 @@ export class TableView {
         const rows = this.visibleRows();
         this.rowEls.clear();
         const frag = document.createDocumentFragment();
-        for (const r of rows.slice(0, MAX_RENDERED)) frag.appendChild(this.buildRow(r));
+        rows.slice(0, MAX_RENDERED).forEach((r, n) => frag.appendChild(this.buildRow(r, n)));
         this.tbody.replaceChildren(frag);
         // Comment fields grow with their lines (needs the layout, so after they are in the page)
         this.tbody.querySelectorAll<HTMLTextAreaElement>("textarea[data-field=comment]").forEach(fitHeight);
@@ -246,17 +256,43 @@ export class TableView {
         this.footer.textContent = parts.join(" · ");
     }
 
-    private buildRow(r: Row): HTMLTableRowElement {
+    private buildRow(r: Row, n = 0): HTMLTableRowElement {
         const opts = this.opts;
         const tr = document.createElement("tr");
         tr.dataset.id = r.id;
+        // Month view: the customer is named on the first row only
+        if (opts.drill === "up" && n > 0) tr.classList.add("repeat");
+        let arrow = opts.drill === "down" || (opts.drill === "up" && n === 0);
 
         const cell = (i: number) => {
             const c = opts.columns[i];
             const td = tr.insertCell();
-            td.className = (c?.numeric ? "c-num" : "c-text") + (c?.detail ? " c-detail" : "") + (c?.after ? " c-after" : "");
-            td.textContent = r.cells[i];
-            td.title = r.cells[i];
+            td.className = (c?.numeric ? "c-num" : "c-text") + (c?.detail ? " c-detail" : "") + (c?.after ? " c-after" : "")
+                + (c?.label ? " c-label" : "") + (c?.date ? " c-date" : "");
+            if (c?.date) {
+                const input = document.createElement("input");
+                input.type = "date";
+                input.value = r.cells[i];
+                input.dataset.field = "date";
+                input.setAttribute("aria-label", c.header);
+                input.addEventListener("change", () => { if (input.value) this.cb.onDate?.(r.id, input.value); });
+                td.appendChild(input);
+            } else {
+                td.textContent = r.cells[i];
+                td.title = r.cells[i];
+            }
+            if (arrow) {
+                arrow = false;
+                const up = opts.drill === "up";
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "at-drill";
+                b.textContent = up ? "\u25B4" : "\u25BE";
+                b.title = up ? "Back to all customers" : "Show every month of this customer";
+                b.setAttribute("aria-label", b.title);
+                b.addEventListener("click", () => this.cb.onDrill?.(r.id));
+                td.prepend(b);
+            }
         };
         r.cells.forEach((_, i) => { if (!opts.columns[i]?.hidden && !opts.columns[i]?.after) cell(i); });
 
