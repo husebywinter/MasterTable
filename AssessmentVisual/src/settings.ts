@@ -215,11 +215,12 @@ class HistoryCard extends FormattingSettingsCard {
     color2 = color("color2", "Bar color 2", "#EFD866");
     color3 = color("color3", "Bar color 3", "#F8992E");
     color4 = color("color4", "Bar color 4", "#E6554A");
+    color5 = color("color5", "Net On Account color", "#17414D");
 
     name: string = "history";
     displayName: string = "History";
     slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.maxEntries, this.recentMonths,
-        this.barSegments, this.color1, this.color2, this.color3, this.color4];
+        this.barSegments, this.color1, this.color2, this.color3, this.color4, this.color5];
 }
 
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {

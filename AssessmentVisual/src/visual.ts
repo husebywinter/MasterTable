@@ -145,17 +145,17 @@ export class Visual implements IVisual {
     private selectedPeriod: number | null = null;
     private monthly = new Map<string, Map<number, MonthValue>>();
     private historyId: string | null = null;
-    /** Month (YYYYMM) whose revisions are shown under the timeline. */
-    private revMonth: number | null = null;
+    /** Months (YYYYMM) whose earlier versions are unfolded in the year list (v1.16). */
+    private openRevMonths = new Set<number>();
     /** Watches the timeline width to show or hide the ‹ › arrows. */
     private trackObserver: ResizeObserver | null = null;
     /** Quarters of older months the user opened in the timeline ("Q1 26"). */
     private openQuarters = new Set<string>();
     /** Quarter just opened: the timeline scrolls to it on the next draw. */
     private scrollToQuarter: string | null = null;
-    /** "Hide removed" in the history: cleared months and versions are left out (on by default). */
+    /** "Show comment history" off (default): cleared months and earlier versions are left out. */
     private hideRemoved = true;
-    /** "Hide revisions" in the history: no revision counts, months do not open Comment revisions (on by default). */
+    /** "Show comment history" off (default): no earlier versions in the year list. */
     private hideRevisions = true;
     /** The history's settings menu (gear) is open. */
     private historyMenuOpen = false;
@@ -163,7 +163,8 @@ export class Visual implements IVisual {
     private historyUnlocked = false;
     /** The year list (v1.13): every month of the year, newest first, over the whole visual. */
     private yearOpen = false;
-    private yearData: { who: string; from: number; to: number; label: string; entries: HistoryEntry[] } | null = null;
+    private yearData: { who: string; from: number; to: number; label: string; entries: HistoryEntry[];
+        revisions: Map<number, Revision[]> } | null = null;
     private readonly yearEl: HTMLElement;
     /** Tooltip for the breakdown bar (fixed, so the history panel does not clip it). */
     private readonly tipEl: HTMLElement;
@@ -264,7 +265,8 @@ export class Visual implements IVisual {
         root.appendChild(this.tipEl);
         // Esc closes the year list
         document.addEventListener("keydown", e => {
-            if (e.key === "Escape" && this.yearOpen) {
+            if (e.key !== "Escape") return;
+            if (this.yearOpen) {
                 this.yearOpen = false;
                 this.renderYear();
             }
@@ -273,8 +275,8 @@ export class Visual implements IVisual {
         document.addEventListener("click", e => {
             if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
             this.historyMenuOpen = false;
-            this.historyEl.querySelector(".at-history-menu")?.remove();
-            this.historyEl.querySelector(".at-history-gear")?.classList.remove("on");
+            this.yearEl.querySelector(".at-history-menu")?.remove();
+            this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
         });
 
         root.addEventListener("contextmenu", (e: MouseEvent) => {
@@ -964,7 +966,7 @@ export class Visual implements IVisual {
         if (!this.historyEnabled()) return;
         this.historyId = id === null || this.historyId === id ? null : id;
         this.historyCustomer = this.historyId !== null ? this.historyRows.get(this.historyId)?.customer ?? null : null;
-        this.revMonth = null;
+        this.openRevMonths.clear();
         this.yearOpen = false;
         this.openQuarters.clear();
         this.table.setSelected(this.historyId);
@@ -1003,28 +1005,20 @@ export class Visual implements IVisual {
         }
         const h = this.settings.historyCard;
         const allRevisions = parseRevisions(row.revisions);
-        // The timeline uses every version (to know which months are cleared); lists and counts follow "Hide removed"
+        // The timeline uses every version (to know which months are cleared); the year list follows "Show comment history"
         // With the Period field: always the rolling 13 months (the same month a year before up to the month shown);
         // months without a comment take the values from the report (measures), commented months the submitted snapshot
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
         const fill = span ? { ...span, values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
         const entries = fillReportDates(
             buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, this.hideRemoved, fill), allRevisions);
-        const revisions = new Map(allRevisions);
-        if (this.hideRemoved) {
-            revisions.forEach((revs, month) => {
-                const kept = revs.filter(r => !r.removed);
-                if (kept.length) revisions.set(month, kept);
-                else revisions.delete(month);
-            });
-        }
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (span) {
+            // With "Show comment history" the year list also has cleared months and every month's earlier versions
             this.yearData = { who: row.label, from: span.from, to: span.current, label,
-                entries: entries.filter(e => e.month >= span.from && e.month <= span.current && !e.removed) };
+                entries: entries.filter(e => e.month >= span.from && e.month <= span.current && (!e.removed || !this.hideRemoved)),
+                revisions: this.hideRevisions ? new Map<number, Revision[]>() : allRevisions };
         }
-        if (this.hideRevisions || (this.revMonth !== null && !revisions.has(this.revMonth))) this.revMonth = null;
-        const revCount = (month: number) => this.hideRevisions ? 0 : revisions.get(month)?.length ?? 0;
         const byMonth = new Map<number, HistoryEntry>();
         const prevOf = (m: number) => byMonth.get(m % 100 === 1 ? m - 89 : m - 1);
         this.tipEl.style.display = "none";
@@ -1078,24 +1072,18 @@ export class Visual implements IVisual {
         for (const e of entries) byMonth.set(e.month, e);
         const track = document.createElement("ol");
         track.className = "at-history-track";
-        if (this.hasRevisionsField) {
-            const cell = document.createElement("li");
-            cell.className = "at-history-settings-cell";
-            cell.appendChild(this.historySettings());
-            track.appendChild(cell);
-        }
         // The year's months are always single points; only older comments are grouped by quarter
         const recent = span ? entries.filter(e => e.month >= span.from).length : h.recentMonths.value;
         for (const item of groupOlder(entries, recent)) {
             if (item.kind === "month") {
-                track.appendChild(this.historyItem(item.entry, label, revCount(item.entry.month), prevOf(item.entry.month)));
+                track.appendChild(this.historyItem(item.entry, label, prevOf(item.entry.month)));
                 continue;
             }
             const open = this.openQuarters.has(item.key);
             const q = this.quarterItem(item.key, item.label, item.entries.length, open);
             q.dataset.quarter = item.key;
             track.appendChild(q);
-            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, revCount(e.month), prevOf(e.month)));
+            if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, prevOf(e.month)));
         }
         el.appendChild(track);
         // Newest is on the right: show it first when the line is wider than the visual.
@@ -1146,7 +1134,6 @@ export class Visual implements IVisual {
         });
         this.trackObserver.observe(track);
         update();
-        if (this.revMonth !== null) el.appendChild(this.revisionList(this.revMonth, revisions.get(this.revMonth) ?? [], label));
     }
 
     /** A quarter of older months: "Q1 26 · 2 comments"; a click opens or closes it. */
@@ -1179,102 +1166,11 @@ export class Visual implements IVisual {
         return li;
     }
 
-    /** Click on a month: show (or hide) its revisions under the timeline. */
-    private toggleRevisions(month: number): void {
-        this.revMonth = this.revMonth === month ? null : month;
-        this.renderHistory();
-    }
-
-    /** Every version of one month's comment, newest first. */
-    private revisionList(month: number, revs: Revision[], label: string): HTMLElement {
-        const box = document.createElement("div");
-        box.className = "at-rev";
-        const head = document.createElement("div");
-        head.className = "at-rev-head";
-        const title = document.createElement("strong");
-        title.textContent = `Comment revisions · ${shortMonth(month)}`;
-        const order = document.createElement("span");
-        order.className = "at-history-order";
-        order.textContent = "Newest first";
-        const close = document.createElement("button");
-        close.type = "button";
-        close.className = "at-diag-close";
-        close.textContent = "✕";
-        close.title = "Close comment revisions";
-        close.setAttribute("aria-label", "Close comment revisions");
-        close.addEventListener("click", () => this.toggleRevisions(month));
-        head.append(title, order, close);
-        box.appendChild(head);
-
-        const list = document.createElement("ol");
-        list.className = "at-rev-list";
-        // Detail values as their own columns, in the order they were saved
-        const labels: string[] = [];
-        for (const r of revs) for (const d of r.details) if (!labels.includes(d.label)) labels.push(d.label);
-        const grid = labels.length
-            ? `110px minmax(80px, 160px) 80px minmax(90px, 130px) repeat(${labels.length}, minmax(64px, 96px)) minmax(160px, 1fr)`
-            : "";
-        const colors = this.barColors();
-        const segments = this.barSegmentCount();
-        const header = document.createElement("li");
-        header.className = "at-rev-header";
-        header.style.gridTemplateColumns = grid;
-        for (const h of ["Submitted", "By", "Status as of", "Amount", ...labels, "Comment"]) {
-            const c = document.createElement("span");
-            const i = labels.indexOf(h);
-            if (i >= 0) {
-                c.className = "at-rev-num";
-                if (i < segments) c.appendChild(this.swatch(colors[i]));
-            }
-            c.appendChild(document.createTextNode(h));
-            header.appendChild(c);
-        }
-        list.appendChild(header);
-        let current = true;
-        for (const r of revs) {
-            const li = document.createElement("li");
-            if (r.removed) li.className = "removed";
-            const when = document.createElement("span");
-            when.className = "at-rev-when";
-            when.textContent = r.at ? dateTimeText(r.at) : "";
-            const who = document.createElement("span");
-            who.className = "at-rev-who";
-            who.textContent = r.by ?? (r.removed ? "(unknown)" : "");
-            who.title = r.by ?? "";
-            const status = document.createElement("span");
-            status.className = "at-rev-when";
-            status.textContent = r.snapshotDate ? keyText(r.snapshotDate).split("-").reverse().join(".") : "";
-            const amount = document.createElement("span");
-            amount.className = "at-rev-amount";
-            amount.textContent = !r.removed && r.amount !== null ? `${label ? label + " " : ""}${this.format.format(r.amount, "#,0")}` : "";
-            const text = document.createElement("span");
-            text.className = "at-rev-text";
-            if (r.removed) {
-                text.textContent = "Removed";
-            } else {
-                text.textContent = [r.category, r.comment].filter(Boolean).join(" – ");
-                if (current) {
-                    const tag = document.createElement("span");
-                    tag.className = "at-history-tag";
-                    tag.textContent = "Current";
-                    text.appendChild(tag);
-                }
-            }
-            current = false;
-            li.style.gridTemplateColumns = grid;
-            li.append(when, who, status, amount);
-            for (const l of labels) {
-                const v = r.details.find(d => d.label === l)?.value;
-                const c = document.createElement("span");
-                c.className = "at-rev-amount at-rev-num";
-                c.textContent = !r.removed && v !== undefined && v !== null ? this.format.format(v, "#,0") : "";
-                li.appendChild(c);
-            }
-            li.appendChild(text);
-            list.appendChild(li);
-        }
-        box.appendChild(list);
-        return box;
+    /** Closes the gear menu (in the year list). */
+    private closeHistoryMenu(): void {
+        this.historyMenuOpen = false;
+        this.yearEl.querySelector(".at-history-menu")?.remove();
+        this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
     }
 
     /**
@@ -1282,7 +1178,7 @@ export class Visual implements IVisual {
      * the change from the month before, the breakdown bars for this and the previous month,
      * category, the comment and who submitted it.
      */
-    private historyItem(e: HistoryEntry, label: string, revCount = 0, prev?: HistoryEntry): HTMLLIElement {
+    private historyItem(e: HistoryEntry, label: string, prev?: HistoryEntry): HTMLLIElement {
         const li = document.createElement("li");
         li.className = [e.latest ? "latest" : "", e.removed ? "removed" : "", e.noComment ? "nocomment" : "", e.future ? "future" : ""].filter(Boolean).join(" ");
         const dot = document.createElement("span");
@@ -1290,18 +1186,7 @@ export class Visual implements IVisual {
         const month = document.createElement("div");
         month.className = "at-history-month";
         const name = longMonth(e.month);
-        if (revCount > 0) {
-            // The month opens its revisions
-            const link = document.createElement("button");
-            link.type = "button";
-            link.className = "at-history-link" + (this.revMonth === e.month ? " open" : "");
-            link.textContent = name;
-            link.title = `Show comment revisions (${revCount})`;
-            link.addEventListener("click", () => this.toggleRevisions(e.month));
-            month.appendChild(link);
-        } else {
-            month.appendChild(document.createTextNode(name));
-        }
+        month.appendChild(document.createTextNode(name));
         if (e.latest) {
             const tag = document.createElement("span");
             tag.className = "at-history-tag";
@@ -1313,11 +1198,12 @@ export class Visual implements IVisual {
                 up.type = "button";
                 up.className = "at-year-btn";
                 up.textContent = "▴";
-                up.title = "Show the whole year (newest first)";
+                up.title = "Show the 13 months";
                 up.setAttribute("aria-label", up.title);
                 up.addEventListener("click", ev => {
                     ev.stopPropagation();
                     this.yearOpen = true;
+                    this.closeHistoryMenu();
                     this.renderYear();
                 });
                 month.appendChild(up);
@@ -1392,11 +1278,10 @@ export class Visual implements IVisual {
         comment.appendChild(text);
         li.appendChild(comment);
 
-        // "torw · submitted 2 Dec, 12:34 · 3 rev."
+        // "torw · submitted 2 Dec, 12:34"
         const foot: string[] = [];
         if (e.by) foot.push(e.by.split("@")[0]);
         if (e.at) foot.push(`${e.removed ? "removed" : "submitted"} ${shortDateTime(e.at)}`);
-        if (this.hasRevisionsField && revCount > 0) foot.push(`${revCount} rev.`);
         if (foot.length) {
             const f = document.createElement("div");
             f.className = "at-hc-foot";
@@ -1432,7 +1317,7 @@ export class Visual implements IVisual {
         return svg;
     }
 
-    /** Gear bottom left of the timeline, before the oldest month: "Hide revisions" and "Hide removed" (both on by default). */
+    /** Gear bottom left of the year list: "Show comment history" (earlier versions and cleared comments; off by default). */
     private historySettings(): HTMLElement {
         const wrap = document.createElement("span");
         wrap.className = "at-history-settings";
@@ -1461,8 +1346,11 @@ export class Visual implements IVisual {
                 m.appendChild(l);
             };
             const options = () => {
-                option("Hide revisions", this.hideRevisions, v => { this.hideRevisions = v; });
-                option("Hide removed", this.hideRemoved, v => { this.hideRemoved = v; });
+                option("Show comment history", !this.hideRevisions, v => {
+                    this.hideRevisions = !v;
+                    this.hideRemoved = !v;
+                    this.historyMenuOpen = true;
+                });
             };
             if (this.historyUnlocked) {
                 options();
@@ -1527,9 +1415,9 @@ export class Visual implements IVisual {
     }
 
     /**
-     * The year list over the whole visual: one row per month of the rolling 13 months
-     * before to the month shown, newest first, with the amount, the change, the age
-     * split as a stacked bar (length = amount) and the comment.
+     * The year list over the whole visual: one row per month of the rolling 13 months,
+     * newest first, with the amount, the change, the age split (Net On Account to the
+     * left of zero) and the comment; the legend top right and a column chart at the bottom.
      */
     private renderYear(): void {
         const el = this.yearEl;
@@ -1560,12 +1448,18 @@ export class Visual implements IVisual {
             this.yearOpen = false;
             this.renderYear();
         });
-        head.append(title, who, down);
+        head.append(title, who);
+        const legend = this.ageLegend(data.entries.find(e => e.details.length)?.details ?? [], data.label);
+        if (legend) head.appendChild(legend);
+        head.appendChild(down);
         el.appendChild(head);
 
         const n = this.barSegmentCount();
-        const colors = this.barColors();
-        const max = Math.max(1, ...data.entries.map(e => Math.max(e.amount ?? 0, 0)));
+        // Earlier versions per month (newest first; the first is the one shown on the month row)
+        const earlier = (m: number) => (data.revisions.get(m) ?? []).slice(1);
+        // One scale for every row: Net On Account left of zero, the age buckets right of it
+        const negMax = Math.max(0, ...data.entries.map(e => -Math.min(Visual.netValue(e.details) ?? 0, 0)));
+        const posMax = Math.max(1, ...data.entries.map(e => Visual.bucketSum(e.details, n) || Math.max(e.amount ?? 0, 0)));
         const grid = document.createElement("div");
         grid.className = "at-year-grid";
         for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment"]) {
@@ -1576,7 +1470,8 @@ export class Visual implements IVisual {
         }
         const rows = [...data.entries].reverse();
         rows.forEach(e => {
-            const cls = (extra: string) => ["at-year-cell", extra, e.month === data.to ? "now" : "", e.noComment ? "rep" : ""].filter(Boolean).join(" ");
+            const cls = (extra: string) => ["at-year-cell", extra, e.month === data.to ? "now" : "", e.noComment ? "rep" : "",
+                e.removed ? "removed" : ""].filter(Boolean).join(" ");
             const cell = (extra: string) => {
                 const c = document.createElement("div");
                 c.className = cls(extra);
@@ -1595,65 +1490,253 @@ export class Visual implements IVisual {
                 chg.appendChild(chip);
             }
             const barCell = cell("bar");
-            const parts = e.details.slice(0, n).filter(d => (d.value ?? 0) > 0);
-            const amount = Math.max(e.amount ?? 0, 0);
-            if (amount > 0 || parts.length) {
-                const track = document.createElement("div");
-                track.className = "at-year-track";
-                const fill = document.createElement("div");
-                fill.className = "at-year-fill";
-                fill.style.width = `${Math.max(2, (amount || parts.reduce((s, d) => s + (d.value ?? 0), 0)) / max * 100)}%`;
-                if (parts.length) {
-                    e.details.slice(0, n).forEach((d, i) => {
-                        if ((d.value ?? 0) <= 0) return;
-                        const s = document.createElement("span");
-                        s.style.flex = String(d.value);
-                        s.style.background = colors[i];
-                        fill.appendChild(s);
-                    });
-                } else {
-                    fill.classList.add("plain");
-                }
-                track.appendChild(fill);
-                if (e.details.length) {
-                    track.addEventListener("mouseenter", () => this.showBarTip(fill, e.details, n, data.label, e.amount));
-                    track.addEventListener("mouseleave", () => { this.tipEl.style.display = "none"; });
-                }
-                barCell.appendChild(track);
-            }
+            const bar = this.scaledAgeBar(e.details, e.amount, negMax, posMax, data.label);
+            if (bar) barCell.appendChild(bar);
             const com = cell("com");
             const text = document.createElement("div");
             text.className = "at-year-text";
-            text.textContent = e.noComment ? "No comment submitted" : e.comment ?? "";
+            text.textContent = e.removed ? "Comment removed" : e.noComment ? "No comment submitted" : e.comment ?? "";
             com.appendChild(text);
             const foot: string[] = [];
             if (e.by) foot.push(e.by.split("@")[0]);
-            if (e.at) foot.push(`submitted ${shortDateTime(e.at)}`);
+            if (e.at) foot.push(`${e.removed ? "removed" : "submitted"} ${shortDateTime(e.at)}`);
             if (foot.length) {
                 const f = document.createElement("div");
                 f.className = "at-year-foot";
                 f.textContent = foot.join(" · ");
                 com.appendChild(f);
             }
+            // "3 earlier versions ▸" unfolds the month's earlier versions under it
+            const older = earlier(e.month);
+            if (!older.length) return;
+            const open = this.openRevMonths.has(e.month);
+            const tog = document.createElement("button");
+            tog.type = "button";
+            tog.className = "at-rev-toggle";
+            tog.textContent = open ? "▾ Hide earlier versions" : `${older.length} earlier version${older.length === 1 ? "" : "s"} ▸`;
+            tog.setAttribute("aria-expanded", String(open));
+            tog.addEventListener("click", () => {
+                if (open) this.openRevMonths.delete(e.month);
+                else this.openRevMonths.add(e.month);
+                const y = el.scrollTop;
+                this.renderYear();
+                el.scrollTop = y;
+            });
+            com.appendChild(tog);
+            if (open) older.forEach(r => this.revisionRow(grid, r, e, negMax, posMax, data.label));
         });
         el.appendChild(grid);
 
-        // Legend: the age buckets from the detail values
-        const names = data.entries.find(e => e.details.length)?.details.slice(0, n).map(d => d.label) ?? [];
-        if (names.length) {
-            const lg = document.createElement("div");
-            lg.className = "at-year-legend";
-            names.forEach((name, i) => {
-                const s = document.createElement("span");
-                s.append(this.swatch(colors[i]), document.createTextNode(name));
-                lg.appendChild(s);
-            });
-            const rep = document.createElement("span");
-            rep.className = "rep";
-            rep.textContent = "Amounts and age split from the report";
-            lg.appendChild(rep);
-            el.appendChild(lg);
+        // Columns per month (oldest left): age buckets up, Net On Account down, Total WIP as a dashed line
+        const chart = document.createElement("div");
+        chart.className = "at-year-chart";
+        el.appendChild(chart);
+        this.drawYearChart(chart, data.entries.filter(e => !e.removed), data.to);
+
+        // Gear bottom left: the code, then "Show comment history"
+        if (this.hasRevisionsField) {
+            const foot = document.createElement("div");
+            foot.className = "at-year-settings";
+            foot.appendChild(this.historySettings());
+            el.appendChild(foot);
         }
+    }
+
+    /** An earlier version under its month in the year list: when, the month's amount and age split from the report, comment, who. */
+    private revisionRow(grid: HTMLElement, r: Revision, e: HistoryEntry, negMax: number, posMax: number, label: string): void {
+        const cell = (extra: string) => {
+            const c = document.createElement("div");
+            c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : ""].filter(Boolean).join(" ");
+            grid.appendChild(c);
+            return c;
+        };
+        cell("mon").textContent = r.at ? dateTimeText(r.at) : "";
+        cell("num").textContent = !r.removed && e.amount !== null ? this.format.format(e.amount, "#,0") : "";
+        cell("chg");
+        const barCell = cell("bar");
+        const bar = r.removed ? null : this.scaledAgeBar(e.details, e.amount, negMax, posMax, label);
+        if (bar) barCell.appendChild(bar);
+        const com = cell("com");
+        const text = document.createElement("div");
+        text.className = "at-year-text";
+        text.textContent = r.removed ? "Comment removed" : [r.category, r.comment].filter(Boolean).join(" – ");
+        com.appendChild(text);
+        const f = document.createElement("div");
+        f.className = "at-year-foot";
+        f.textContent = r.by ? `${r.by.split("@")[0]} · ` : r.removed ? "(unknown) · " : "";
+        const tag = document.createElement("span");
+        tag.className = r.removed ? "at-rev-tag removed" : "at-rev-tag";
+        tag.textContent = r.removed ? "Removed" : "Replaced";
+        f.appendChild(tag);
+        com.appendChild(f);
+    }
+
+    /** The Detail value that is Net On Account (shown left of zero / below zero). */
+    private static netValue(details: DetailValue[]): number | null {
+        const d = details.find(x => Visual.isNet(x.label));
+        // Always drawn on the minus side, also when the report gives it as a positive number
+        return d && d.value !== null && d.value !== undefined ? -Math.abs(d.value) : null;
+    }
+
+    /** Net On Account by its field name ("Net On Account", "NOA", "a konto"). */
+    private static isNet(label: string): boolean {
+        return /net\s*on\s*account|^\s*noa\s*$|a\s*konto/i.test(label);
+    }
+
+    private static bucketSum(details: DetailValue[], n: number): number {
+        return details.slice(0, n).reduce((s, d) => s + Math.max(d.value ?? 0, 0), 0);
+    }
+
+    private netColor(): string {
+        return this.settings.historyCard.color5.value?.value || "#17414D";
+    }
+
+    /** Legend: the age buckets, Net On Account and the amount line. */
+    private ageLegend(details: DetailValue[], label: string): HTMLElement | null {
+        const n = this.barSegmentCount();
+        const colors = this.barColors();
+        const names = details.slice(0, n).map(d => d.label);
+        const net = details.find(x => Visual.isNet(x.label));
+        if (!names.length && !net) return null;
+        const lg = document.createElement("div");
+        lg.className = "at-year-legend";
+        const item = (swatch: HTMLElement, text: string) => {
+            const s = document.createElement("span");
+            s.append(swatch, document.createTextNode(text));
+            lg.appendChild(s);
+        };
+        names.forEach((name, i) => item(this.swatch(colors[i]), name));
+        if (net) item(this.swatch(this.netColor()), net.label);
+        const dot = this.swatch("#252423");
+        dot.classList.add("dot");
+        item(dot, label || "Amount");
+        return lg;
+    }
+
+    /** A row bar on a shared scale: Net On Account left of the zero line, the buckets right of it. */
+    private scaledAgeBar(details: DetailValue[], amount: number | null, negMax: number, posMax: number, label: string): HTMLElement | null {
+        const n = this.barSegmentCount();
+        const colors = this.barColors();
+        const net = Math.min(Visual.netValue(details) ?? 0, 0);
+        const gross = Visual.bucketSum(details, n);
+        if (!gross && !net && !(amount && amount > 0)) return null;
+        const track = document.createElement("div");
+        track.className = "at-year-track scaled";
+        const left = negMax > 0 ? negMax / (negMax + posMax) * 100 : 0;
+        const neg = document.createElement("div");
+        neg.className = "at-year-neg";
+        neg.style.width = `${left}%`;
+        if (net < 0) {
+            const s = document.createElement("span");
+            s.style.width = `${-net / negMax * 100}%`;
+            s.style.background = this.netColor();
+            neg.appendChild(s);
+        }
+        const pos = document.createElement("div");
+        pos.className = "at-year-pos";
+        pos.style.width = `${100 - left}%`;
+        const fill = document.createElement("div");
+        fill.className = "at-year-fill";
+        const width = (gross || Math.max(amount ?? 0, 0)) / posMax * 100;
+        fill.style.width = `${Math.max(1, width)}%`;
+        if (gross) {
+            details.slice(0, n).forEach((d, i) => {
+                if ((d.value ?? 0) <= 0) return;
+                const s = document.createElement("span");
+                s.style.flex = String(d.value);
+                s.style.background = colors[i];
+                fill.appendChild(s);
+            });
+        } else {
+            fill.classList.add("plain");
+        }
+        pos.appendChild(fill);
+        track.append(neg, pos);
+        if (details.length) {
+            track.addEventListener("mouseenter", () => this.showBarTip(track, details, n, label, amount));
+            track.addEventListener("mouseleave", () => { this.tipEl.style.display = "none"; });
+        }
+        return track;
+    }
+
+    /** Short amount for chart labels: 585,2M / 412k. */
+    private shortAmount(v: number): string {
+        const loc = this.host.locale || "nb-NO";
+        const a = Math.abs(v);
+        if (a >= 1e6) return `${new Intl.NumberFormat(loc, { maximumFractionDigits: 1, minimumFractionDigits: 1 }).format(v / 1e6)}M`;
+        if (a >= 1e3) return `${new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }).format(v / 1e3)}k`;
+        return new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }).format(v);
+    }
+
+    /** Stacked columns per month (buckets up, Net On Account down) with the amount as a dashed line. */
+    private drawYearChart(box: HTMLElement, entries: HistoryEntry[], current: number): void {
+        const n = this.barSegmentCount();
+        const colors = this.barColors();
+        const pts = entries.map(e => ({
+            e,
+            buckets: e.details.slice(0, n).map(d => Math.max(d.value ?? 0, 0)),
+            net: Math.min(Visual.netValue(e.details) ?? 0, 0),
+            amount: e.amount
+        }));
+        if (!pts.some(p => p.buckets.some(v => v > 0) || p.net < 0 || p.amount !== null)) return;
+        const ns = "http://www.w3.org/2000/svg";
+        const W = Math.max(320, box.clientWidth || 640), H = 210;
+        const padL = 8, padR = 8, top = 22, bottom = 34;
+        const hi = Math.max(1, ...pts.map(p => Math.max(p.buckets.reduce((s, v) => s + v, 0), p.amount ?? 0)));
+        const lo = Math.min(0, ...pts.map(p => Math.min(p.net, p.amount ?? 0)));
+        const plotH = H - top - bottom;
+        const y = (v: number) => top + (hi - v) / (hi - lo) * plotH;
+        const step = (W - padL - padR) / pts.length;
+        const bw = Math.min(46, step * 0.62);
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("width", String(W));
+        svg.setAttribute("height", String(H));
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", "Age split and amount per month");
+        const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+            const node = document.createElementNS(ns, tag);
+            for (const k in attrs) node.setAttribute(k, String(attrs[k]));
+            if (text !== undefined) node.textContent = text;
+            svg.appendChild(node);
+            return node;
+        };
+        el("line", { x1: padL, x2: W - padR, y1: y(0), y2: y(0), stroke: "#c8c6c4", "stroke-width": 1 });
+        const linePts: string[] = [];
+        pts.forEach((p, i) => {
+            const cx = padL + step * i + step / 2, x = cx - bw / 2;
+            let acc = 0;
+            p.buckets.forEach((v, j) => {
+                if (v <= 0) return;
+                el("rect", { x, y: y(acc + v), width: bw, height: Math.max(0, y(acc) - y(acc + v) - 1), fill: colors[j] });
+                acc += v;
+            });
+            if (p.net < 0) {
+                el("rect", { x, y: y(0) + 1, width: bw, height: Math.max(0, y(p.net) - y(0) - 1), fill: this.netColor() });
+                el("text", { x: cx, y: y(p.net) + 12, "text-anchor": "middle", "font-size": 10, fill: "#605e5c" }, this.shortAmount(p.net));
+            }
+            const isNow = p.e.month === current;
+            el("text", { x: cx, y: H - 8, "text-anchor": "middle", "font-size": 11, fill: isNow ? "#252423" : "#605e5c", "font-weight": isNow ? 600 : 400 },
+                shortMonth(p.e.month));
+            if (p.amount !== null) linePts.push(`${cx},${y(p.amount)}`);
+            // hover: the same tooltip as the bars
+            const hit = el("rect", { x: cx - step / 2, y: top - 10, width: step, height: plotH + 20, fill: "transparent" }) as SVGRectElement;
+            if (p.e.details.length) {
+                hit.addEventListener("mouseenter", () => this.showBarTip(hit as unknown as HTMLElement, p.e.details, n, this.yearData?.label ?? "", p.amount));
+                hit.addEventListener("mouseleave", () => { this.tipEl.style.display = "none"; });
+            }
+        });
+        if (linePts.length > 1) el("polyline", { points: linePts.join(" "), fill: "none", stroke: "#252423", "stroke-width": 1.6, "stroke-dasharray": "4 3" });
+        pts.forEach((p, i) => {
+            if (p.amount === null) return;
+            const cx = padL + step * i + step / 2, cy = y(p.amount);
+            el("circle", { cx, cy, r: 3, fill: "#252423" });
+            const t = el("text", { x: cx, y: cy - 7, "text-anchor": "middle", "font-size": 10, fill: "#252423" }, this.shortAmount(p.amount));
+            t.setAttribute("paint-order", "stroke");
+            t.setAttribute("stroke", "#fff");
+            t.setAttribute("stroke-width", "3");
+        });
+        box.appendChild(svg);
     }
 
     private barSegmentCount(): number {
@@ -1675,12 +1758,21 @@ export class Visual implements IVisual {
         const n = this.barSegmentCount();
         const parts = e.details.slice(0, n);
         const total = parts.reduce((s, d) => s + Math.max(d.value ?? 0, 0), 0);
-        if (e.removed || !e.details.length || n === 0 || total <= 0) return null;
+        const net = Math.min(Visual.netValue(e.details) ?? 0, 0);
+        if (e.removed || !e.details.length || n === 0 || (total <= 0 && net >= 0)) return null;
         const colors = this.barColors();
         const bar = document.createElement("div");
         bar.className = "at-bar" + (previous ? " prev" : "");
         const fill = document.createElement("div");
         fill.className = "at-bar-fill";
+        // Net On Account (negative) first, then a small gap for zero, then the age buckets
+        if (net < 0) {
+            const s = document.createElement("span");
+            s.style.flex = String(-net);
+            s.style.background = this.netColor();
+            s.className = "net";
+            fill.appendChild(s);
+        }
         parts.forEach((d, i) => {
             if ((d.value ?? 0) <= 0) return;
             const s = document.createElement("span");
@@ -1719,7 +1811,7 @@ export class Visual implements IVisual {
         const rest = details.slice(n);
         if (rest.length) {
             line();
-            rest.forEach(d => row(d.label, d.value));
+            rest.forEach(d => row(d.label, d.value, Visual.isNet(d.label) ? this.netColor() : undefined));
         }
         if (amount !== null) {
             line();

@@ -491,3 +491,63 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-history-code { font: inherit; font-size: 12px; width: 110px; padding: 2px 6px; border: 1px solid @head-border; border-radius: 3px; }
 .at-history-code:focus { outline: none; border-color: @sel; }
 .at-history-code-msg { color: @error; font-size: 11px; min-height: 0; &:empty { display: none; } margin-top: 3px; }
+
+/* v1.14: R n on a card opens the month's revisions over the whole visual */
+.assessment-visual .at-rev-btn { width: auto; padding: 0 5px; font-size: 10.5px; font-weight: 600; }
+.at-rev-nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px;
+    button { font: inherit; font-size: 11px; padding: 1px 8px; border: 1px solid @head-border; border-radius: 10px; background: #fff; color: @muted; cursor: pointer;
+        &:hover { border-color: @sel; }
+        &.on { background: #eef4fb; border-color: @sel; color: @sel; } } }
+.at-year-cell.old { color: @muted; }
+.at-year-cell.old.num { font-weight: 400; }
+.at-year-cell.removed.com .at-year-text { color: @error; font-style: italic; }
+.at-year-cell.by { overflow: hidden; white-space: nowrap; }
+.at-rev-tag { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: #eef4fb; color: @sel; white-space: nowrap;
+    &.removed { background: #fde7e9; color: @error; } }
+
+/* v1.15: ⇈ for revisions, legend top right, Net On Account in the bars, chart under the year list */
+.assessment-visual .at-rev-btn { font-size: 12px; font-weight: 400; padding: 0 4px; }
+.at-year-head .at-year-legend { margin: 0 0 0 auto; justify-content: flex-end; }
+.at-year-head .at-year-legend + .at-year-btn.open { margin-left: 10px; }
+.at-year-legend .at-swatch.dot { width: 8px; height: 8px; border-radius: 50%; }
+.at-bar-fill span.net { margin-right: 2px; }
+.at-year-track.scaled { display: flex; align-items: center; }
+.at-year-neg { display: flex; justify-content: flex-end; height: 12px; span { display: block; height: 12px; border-radius: 3px 0 0 3px; } }
+.at-year-pos { border-left: 1px solid #a19f9d; padding-left: 1px; height: 16px; display: flex; align-items: center; }
+.at-year-pos .at-year-fill { border-radius: 0 3px 3px 0; }
+.at-year-chart { margin-top: 12px; border-top: 1px solid @head-border; padding-top: 6px; svg { display: block; } }
+.at-year-hd.num { text-align: right; }
+.at-rev-grid .at-year-cell.det { color: @text; font-weight: 400; }
+.at-rev-grid .at-year-cell.old.det { color: @muted; }
+.at-rev-grid .at-year-cell.com { flex-direction: column; gap: 2px; align-items: flex-start; }
+.at-rev-grid .at-year-cell.cust { overflow: hidden; white-space: nowrap; }
+.at-year-head > strong { white-space: nowrap; }
+.at-year-head > .at-history-row { white-space: nowrap; flex: none; }
+.at-year-head .at-year-legend { flex: 1 1 auto; flex-wrap: wrap; row-gap: 2px; }
+.at-history-head .at-year-legend { margin: 0 8px 0 auto; justify-content: flex-end; flex-wrap: wrap; row-gap: 2px; font-size: 10.5px; }
+.at-history-head .at-year-legend + .at-history-arrows { margin-left: 0; }
+.at-history-head > strong { white-space: nowrap; }
+.at-history-head > .at-history-row { white-space: nowrap; flex: none; }
+
+/* v1.15.1: revisions fit the visual (Submitted and Author always visible) */
+.at-year-grid.at-rev-grid { column-gap: 8px; }
+.at-rev-grid .at-year-hd { overflow-wrap: anywhere; line-height: 1.25; align-self: end; }
+.at-rev-grid .at-year-cell.when { font-size: 11px; line-height: 1.25; }
+.at-rev-grid .at-year-cell.by, .at-rev-grid .at-year-cell.cust { text-overflow: ellipsis; display: block; line-height: 24px; }
+
+/* v1.16: earlier versions under each month in the year list; gear bottom left of the list */
+.at-rev-toggle { font: inherit; font-size: 11px; color: @sel; background: none; border: none; padding: 0; margin-top: 2px; cursor: pointer;
+    &:hover { text-decoration: underline; } }
+.at-year-cell.rev { background: #fbfbfb; border-bottom: 1px dashed #edebe9; color: @muted; font-size: 11.5px; }
+.at-year-cell.rev.num { font-weight: 400; }
+.at-year-cell.rev.mon { font-weight: 400; padding-left: 18px; position: relative; font-size: 11px; }
+.at-year-cell.rev.mon::before { content: ""; position: absolute; left: 8px; top: 0; height: 50%; width: 6px; border-left: 1px solid #c8c6c4; border-bottom: 1px solid #c8c6c4; }
+.at-year-cell.rev .at-year-track { opacity: 0.55; }
+.at-year-cell.rev .at-rev-tag { background: #f3f2f1; color: @muted; }
+.at-year-cell.rev .at-rev-tag.removed { background: #fde7e9; color: @error; }
+.at-year-cell.removed.com .at-year-text { color: @error; font-style: italic; }
+.at-year-settings { position: sticky; bottom: -10px; left: 0; margin: 6px -12px -10px; padding: 4px 8px 6px; background: linear-gradient(rgba(255,255,255,0), #fff 40%); pointer-events: none;
+    .at-history-settings { pointer-events: auto; } }
+/* Net On Account always visible in the age split, also when it is small */
+.at-year-neg span { min-width: 4px; }
+.at-bar-fill span.net { min-width: 4px; flex-shrink: 0; }

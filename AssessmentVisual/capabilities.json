@@ -439,6 +439,15 @@
                         }
                     }
                 },
+                "color5": {
+                    "type": {
+                        "fill": {
+                            "solid": {
+                                "color": true
+                            }
+                        }
+                    }
+                },
                 "currency": {
                     "type": {
                         "text": true
