@@ -40,9 +40,15 @@ export function latestInYear(available: number[], year: number, preferMonth?: nu
     return year * 100 + m;
 }
 
-/** Rolling 13 months: the same month a year before up to the month (Jan 2027: Jan 2026 - Jan 2027). */
+/** A month key moved by n months (202601, -1 gives 202512). */
+export function addMonths(month: number, n: number): number {
+    const i = Math.floor(month / 100) * 12 + (month % 100 - 1) + n;
+    return Math.floor(i / 12) * 100 + (i % 12) + 1;
+}
+
+/** Rolling 14 months: the month before the same month a year before, up to the month (Jan 2027: Dec 2025 - Jan 2027). */
 export function yearWindow(month: number): { from: number; to: number; current: number } {
-    return { from: month - 100, to: month, current: month };
+    return { from: addMonths(month, -13), to: month, current: month };
 }
 
 /** Every month key from `from` to `to`, inclusive. */

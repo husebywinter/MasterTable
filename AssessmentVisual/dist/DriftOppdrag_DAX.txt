@@ -172,7 +172,7 @@ Bruker = USERPRINCIPALNAME ()
 // Legg månedskolonnen i feltet «Period», f.eks. Dato[ÅrMåned] (tall 202611)
 // eller en dato per måned (f.eks. Dato[Månedsstart]). Visualen får da én rad per
 // kunde og måned, viser Year og Month øverst, og historikken får tall for alle
-// rullerende 13 måneder (også måneder uten kommentar).
+// rullerende 14 måneder (også måneder uten kommentar).
 //
 // Bytt da ut [Statusdato] med denne. ALLSELECTED ( Kunde ) fjerner bare kunden,
 // så hver måned får sin egen rapportdato. Tom når beløpet er tomt, så Power BI
@@ -189,7 +189,7 @@ Bruker = USERPRINCIPALNAME ()
 //     Bruk Format › Table › Top N rows = 10 og Sort by = beløpskolonnen.
 //     Opp- og nedskrivninger: slå på Top N by size.
 //   - Datofilteret på siden bestemmer hvilke måneder som kan velges. La det
-//     omfatte minst de siste 13 månedene, eller slå av
+//     omfatte minst de siste 15 månedene, eller slå av
 //     filtreringen fra slicer til visual (Format › Edit interactions).
 //   - Mål 2, 3, 3b, 3c og 3d er uendret.
 
@@ -212,12 +212,15 @@ Bruker = USERPRINCIPALNAME ()
 // RETURN YEAR ( d ) * 100 + MONTH ( d )
 //
 // 3) Ett mål per tall i visualen, samme mønster for alle (her WIP). Gir tall
-//    for rullerende 13 måneder (samme måned i fjor til valgt måned), tomt
-//    ellers (så valgt måned blir siste måned visualen får). Uten Periode i visualen: vanlig [WIP].
+//    for 15 måneder: de rullerende 14 som vises (januar: desember i forfjor til
+//    januar) og måneden før dem (til endringen på den eldste). Tomt ellers (så
+//    valgt måned blir siste måned visualen får). Uten Periode i visualen: vanlig [WIP].
 //
 // WIP (måned) =
 // VAR valgt = [Valgt måned]
-// VAR fra = valgt - 100    // samme måned i fjor (rullerende 13)
+// VAR fra =                // 14 måneder før valgt måned (rullerende 14 + én for endringen)
+//     VAR d = DATE ( INT ( valgt / 100 ), MOD ( valgt, 100 ) - 14, 1 )
+//     RETURN YEAR ( d ) * 100 + MONTH ( d )
 // VAR m = SELECTEDVALUE ( Periode[ÅrMåned] )
 // RETURN
 //     IF (

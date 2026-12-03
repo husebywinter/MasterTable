@@ -23,7 +23,7 @@ import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
 import { HistoryEntry, MonthValue, Revision, buildTimeline, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
-import { periodKey, pickPeriod, topN, yearWindow } from "./periods";
+import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -1005,18 +1005,21 @@ export class Visual implements IVisual {
         }
         const h = this.settings.historyCard;
         const allRevisions = parseRevisions(row.revisions);
-        // The timeline uses every version (to know which months are cleared); the year list follows "Show comment history"
-        // With the Period field: always the rolling 13 months (the same month a year before up to the month shown);
-        // months without a comment take the values from the report (measures), commented months the submitted snapshot
+        // With the Period field: always the rolling 14 months (Jan 2027: Dec 2025 - Jan 2027) with the report's
+        // values (measures); one month more is read so the oldest month also gets its change
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
-        const fill = span ? { ...span, values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
-        const entries = fillReportDates(
-            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, this.hideRemoved, fill), allRevisions);
+        const fill = span ? { ...span, from: addMonths(span.from, -1), values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
+        const build = (hideRemoved: boolean) => fillReportDates(
+            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, hideRemoved, fill), allRevisions)
+            .filter(e => !(span && e.noComment && e.month < span.from));
+        // The timeline under the table never shows the history (cleared comments); only the year list does,
+        // with "Show comment history"
+        const entries = build(true);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (span) {
-            // With "Show comment history" the year list also has cleared months and every month's earlier versions
+            const yearEntries = this.hideRemoved ? entries : build(false);
             this.yearData = { who: row.label, from: span.from, to: span.current, label,
-                entries: entries.filter(e => e.month >= span.from && e.month <= span.current && (!e.removed || !this.hideRemoved)),
+                entries: yearEntries.filter(e => e.month >= span.from && e.month <= span.current),
                 revisions: this.hideRevisions ? new Map<number, Revision[]>() : allRevisions };
         }
         const byMonth = new Map<number, HistoryEntry>();
@@ -1198,7 +1201,7 @@ export class Visual implements IVisual {
                 up.type = "button";
                 up.className = "at-year-btn";
                 up.textContent = "▴";
-                up.title = "Show the 13 months";
+                up.title = "Show the 14 months";
                 up.setAttribute("aria-label", up.title);
                 up.addEventListener("click", ev => {
                     ev.stopPropagation();
@@ -1415,7 +1418,7 @@ export class Visual implements IVisual {
     }
 
     /**
-     * The year list over the whole visual: one row per month of the rolling 13 months,
+     * The year list over the whole visual: one row per month of the rolling 14 months,
      * newest first, with the amount, the change, the age split (Net On Account to the
      * left of zero) and the comment; the legend top right and a column chart at the bottom.
      */
@@ -1523,7 +1526,7 @@ export class Visual implements IVisual {
                 el.scrollTop = y;
             });
             com.appendChild(tog);
-            if (open) older.forEach(r => this.revisionRow(grid, r, e, negMax, posMax, data.label));
+            if (open) older.forEach(r => this.revisionRow(grid, r, e));
         });
         el.appendChild(grid);
 
@@ -1531,7 +1534,7 @@ export class Visual implements IVisual {
         const chart = document.createElement("div");
         chart.className = "at-year-chart";
         el.appendChild(chart);
-        this.drawYearChart(chart, data.entries.filter(e => !e.removed), data.to);
+        this.drawYearChart(chart, data.entries, data.to);
 
         // Gear bottom left: the code, then "Show comment history"
         if (this.hasRevisionsField) {
@@ -1542,8 +1545,8 @@ export class Visual implements IVisual {
         }
     }
 
-    /** An earlier version under its month in the year list: when, the month's amount and age split from the report, comment, who. */
-    private revisionRow(grid: HTMLElement, r: Revision, e: HistoryEntry, negMax: number, posMax: number, label: string): void {
+    /** An earlier version under its month in the year list: when, the month's amount from the report, comment, who (no age split). */
+    private revisionRow(grid: HTMLElement, r: Revision, e: HistoryEntry): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
             c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : ""].filter(Boolean).join(" ");
@@ -1553,9 +1556,7 @@ export class Visual implements IVisual {
         cell("mon").textContent = r.at ? dateTimeText(r.at) : "";
         cell("num").textContent = !r.removed && e.amount !== null ? this.format.format(e.amount, "#,0") : "";
         cell("chg");
-        const barCell = cell("bar");
-        const bar = r.removed ? null : this.scaledAgeBar(e.details, e.amount, negMax, posMax, label);
-        if (bar) barCell.appendChild(bar);
+        cell("bar");   // no age split on an earlier version
         const com = cell("com");
         const text = document.createElement("div");
         text.className = "at-year-text";

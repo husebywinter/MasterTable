@@ -320,7 +320,7 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
         // the snapshot saved with the comment is used only for a month the report has no values for
         byMonth.forEach((e, m) => {
             const v = fill.values.get(m);
-            if (!v || e.removed || e.noComment) return;
+            if (!v || e.noComment) return;
             const end = new Date(Math.floor(m / 100), m % 100, 0);
             byMonth.set(m, { ...e, amount: v.amount, details: v.details, snapshotDate: v.date ?? end, assumedDate: false });
         });
@@ -331,7 +331,7 @@ export function buildTimeline(history: HistoryEntry[], revisions: Map<number, Re
     for (const e of all) {
         e.latest = false;
         e.delta = null;
-        if (e.removed || e.amount === null) continue;
+        if (e.amount === null) continue;
         if (prev !== null) e.delta = e.amount - prev;
         prev = e.amount;
     }

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { periodKey, pickPeriod, periodYears, periodMonths, latestInYear, yearWindow, monthsBetween, topN } = require("../.tmp/test/periods.js");
+const { periodKey, pickPeriod, periodYears, periodMonths, latestInYear, yearWindow, monthsBetween, topN, addMonths } = require("../.tmp/test/periods.js");
 const { buildTimeline, parseHistory, FIELD_SEP, ROW_SEP } = require("../.tmp/test/history.js");
 
 assert.equal(periodKey(202611), 202611);
@@ -23,10 +23,14 @@ assert.deepEqual(periodMonths(av, 2025), [11, 12]);
 assert.equal(latestInYear(av, 2025), 202512);
 assert.equal(latestInYear(av, 2025, 11), 202511);
 assert.equal(latestInYear(av, 2024), null);
-assert.deepEqual(yearWindow(202611), { from: 202511, to: 202611, current: 202611 });
-assert.deepEqual(yearWindow(202701), { from: 202601, to: 202701, current: 202701 });
-assert.deepEqual(yearWindow(202612), { from: 202512, to: 202612, current: 202612 });
-assert.equal(monthsBetween(yearWindow(202701).from, 202701).length, 13, "rolling 13 months");
+assert.deepEqual(yearWindow(202611), { from: 202510, to: 202611, current: 202611 });
+assert.deepEqual(yearWindow(202701), { from: 202512, to: 202701, current: 202701 });
+assert.deepEqual(yearWindow(202612), { from: 202511, to: 202612, current: 202612 });
+assert.deepEqual(yearWindow(202602), { from: 202501, to: 202602, current: 202602 });
+assert.equal(monthsBetween(yearWindow(202701).from, 202701).length, 14, "rolling 14 months");
+assert.equal(addMonths(202601, -1), 202512);
+assert.equal(addMonths(202512, 1), 202601);
+assert.equal(addMonths(202701, -14), 202511);
 assert.deepEqual(monthsBetween(202511, 202602), [202511, 202512, 202601, 202602]);
 
 // Top N: highest first, by size with negatives, blanks last, original order kept
