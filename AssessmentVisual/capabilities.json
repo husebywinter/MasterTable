@@ -79,6 +79,12 @@
             "description": "Optional. Every version of the customer's comments, from the [Revisjoner] measure (see DriftOppdrag_DAX.txt). Click a month in the history to see them."
         },
         {
+            "name": "dailyValues",
+            "kind": "Measure",
+            "displayName": "Daily values",
+            "description": "Optional. The values per day of the row's month, from the [Dagsverdier] measure (see DriftOppdrag_DAX.txt). Compare then shows the picked date's values, not the month's."
+        },
+        {
             "name": "user",
             "kind": "Measure",
             "displayName": "User",
@@ -129,6 +135,9 @@
                         "max": 5
                     },
                     "period": {
+                        "max": 1
+                    },
+                    "dailyValues": {
                         "max": 1
                     }
                 }
@@ -199,6 +208,11 @@
                         {
                             "for": {
                                 "in": "revisions"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "dailyValues"
                             }
                         },
                         {

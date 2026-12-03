@@ -1,7 +1,21 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { parseHistory, shortMonth, ROW_SEP, FIELD_SEP } = require("../.tmp/test/history.js");
+const { parseHistory, shortMonth, ROW_SEP, FIELD_SEP, parseDaily } = require("../.tmp/test/history.js");
+
+// v1.20: Daily values
+{
+    const v = ["2026-10-15", "1000", "600", "-20"].join(FIELD_SEP) + ROW_SEP + ["2026-10-16", "", "1"].join(FIELD_SEP) + ROW_SEP + ["bad", "1"].join(FIELD_SEP)
+        + ROW_SEP + ["2026-10-17", "1100,5", "", "x"].join(FIELD_SEP);
+    const d = parseDaily(v, ["0-30", "Net On Account"]);
+    assert.deepEqual([...d.keys()], ["2026-10-15", "2026-10-17"]);
+    assert.equal(d.get("2026-10-15").amount, 1000);
+    assert.deepEqual(d.get("2026-10-15").details, [{ label: "0-30", value: 600 }, { label: "Net On Account", value: -20 }]);
+    assert.equal(d.get("2026-10-17").amount, 1100.5);
+    assert.deepEqual(d.get("2026-10-17").details.map(x => x.value), [null, null]);
+    assert.equal(parseDaily(null, []).size, 0);
+    console.log("daily values tests passed");
+}
 
 const row = (...f) => f.join(FIELD_SEP);
 const v = [

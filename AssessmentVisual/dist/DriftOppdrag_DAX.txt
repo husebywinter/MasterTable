@@ -266,6 +266,48 @@ Bruker = USERPRINCIPALNAME ()
 // med i REMOVEFILTERS.
 
 
+// ── 4d. Dagsverdier  ->  feltet «Daily values» (valgfritt, v1.20) ─────────
+// Compare (boksen til venstre for Comment history) sammenligner datoer man
+// velger. Uten dette feltet gir en dato tallene for hele måneden. Med feltet
+// gir den tallene for dagen (eller nærmeste dag før med tall, f.eks. over en
+// helg). Målet gir dagene i radens måned (Periode[ÅrMåned], se 4c), én dag per
+// rad: dato ␟ beløp ␟ aldersmålene i SAMME rekkefølge som feltet Detail values.
+// Bytt [WIP] og aldersmålene med målene på siden (ikke (måned)-målene).
+//
+// Dagsverdier =
+// VAR felt = UNICHAR ( 9247 )    // ␟
+// VAR rad = UNICHAR ( 9246 )     // ␞
+// VAR valgt = [Valgt måned]
+// VAR i = INT ( valgt / 100 ) * 12 + MOD ( valgt, 100 ) - 1 - 14
+// VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1
+// VAR m = SELECTEDVALUE ( Periode[ÅrMåned] )
+// VAR dager = CALCULATETABLE ( VALUES ( Dato[Dato] ), REMOVEFILTERS ( Dato ), Dato[ÅrMåned] = m )
+// RETURN
+//     IF (
+//         NOT ISBLANK ( m ) && m >= fra && m <= valgt,
+//         CONCATENATEX (
+//             dager,
+//             VAR d = Dato[Dato]
+//             VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( Dato ), Dato[Dato] = d )
+//             RETURN
+//                 IF (
+//                     NOT ISBLANK ( v ),
+//                     FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                         & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
+//                 ),
+//             rad,
+//             Dato[Dato], ASC
+//         )
+//     )
+//
+// Målet gir rundt 2 kB tekst per kunde og måned. Med mange kunder i datagrunnlaget: begrens det
+// til kundene i visualen (Topp N) for å holde datamengden nede.
+
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
 // Brukes bare i Topp N-filteret på den siden, så store nedskrivninger
 // (negative tall) også kommer med. Vis det vanlige målet i tabellen.
@@ -289,6 +331,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Forrige kommentar   [Forrige kommentar]
 //   History             [Historikk]           (valgfritt, tidslinje ved klikk)
 //   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
+//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d)
 //   Bruker              [Bruker]
 //
 // Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet

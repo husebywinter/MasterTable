@@ -48,6 +48,31 @@ export interface HistoryEntry {
 }
 
 /** The report's values for one customer and month (Period field). */
+/**
+ * The Daily values field (v1.20): the days of the row's month,
+ *   2026-10-15 ␟ amount ␟ detail 1 ␟ detail 2 … ␞ 2026-10-16 ␟ …
+ * the details in the order of the Detail values fields (`labels`). Days without an amount are skipped.
+ */
+export function parseDaily(v: unknown, labels: string[]): Map<string, MonthValue> {
+    const out = new Map<string, MonthValue>();
+    if (typeof v !== "string" || !v.trim()) return out;
+    const num = (s: string | undefined) => {
+        const t = (s ?? "").trim().replace(",", ".");
+        const n = t === "" ? NaN : Number(t);
+        return Number.isFinite(n) ? n : null;
+    };
+    for (const part of v.split(ROW_SEP)) {
+        const f = part.split(FIELD_SEP);
+        const iso = (f[0] ?? "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) continue;
+        const amount = num(f[1]);
+        if (amount === null) continue;
+        const [y, m, d] = iso.split("-").map(Number);
+        out.set(iso, { amount, details: labels.map((label, k) => ({ label, value: num(f[k + 2]) })), date: new Date(y, m - 1, d) });
+    }
+    return out;
+}
+
 export interface MonthValue {
     amount: number | null;
     details: DetailValue[];

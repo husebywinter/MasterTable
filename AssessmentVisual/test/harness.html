@@ -154,6 +154,19 @@ function driftDataView() {
   // ?period: Period field = Dato[ÅrMåned]; one row per customer and month (Dec 2025 - Nov 2026), Top N in the visual
   if (PERIOD) {
     cols.push({ displayName: "ÅrMåned", queryName: "Dato.ÅrMåned", roles: { period: true }, rolesIndex: { period: [0] }, type: { integer: true, numeric: true } });
+    // ?period: Daily values (v1.20), weekdays only; ?nodaily leaves the field out
+    const DAILY = !location.search.includes("nodaily");
+    if (DAILY) cols.push({ displayName: "Dagsverdier", roles: { dailyValues: true }, type: { text: true } });
+    const daily = (wip, pm, no) => {
+      const y = Math.floor(pm / 100), mo = pm % 100, n = new Date(y, mo, 0).getDate(), out = [];
+      for (let d = 1; d <= n; d++) {
+        const wd = new Date(y, mo - 1, d).getDay();
+        if (wd === 0 || wd === 6) continue;
+        const a = Math.round(wip * (0.85 + 0.15 * d / n + 0.03 * Math.sin(d + no)) / 1000) * 1000;
+        out.push([`${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, a, ...details(a, pm + no + d).map(x => x.value)].join("\u241F"));
+      }
+      return out.join("\u241E");
+    };
     rows.length = 0;
     const extra = [[100170, "Telenor", [480000]], [100177, "Posten", [455000]]];
     for (const pm of PERIOD_MONTHS) {
@@ -162,7 +175,7 @@ function driftDataView() {
         const wip = Math.round(w[0] * (0.75 + 0.25 * Math.sin((pm % 100 + no) / 2)) / 1000) * 1000;
         const s = cached.get(pm + "|" + no);
         rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), prev(no, pm), hist(no), revs(no), "ola@firma.no",
-          s ? "2026-12-01T09:01:00.000Z" : null, s?.modifiedBy ?? null, ...details(wip, pm + no).map(d => d.value), pm]);
+          s ? "2026-12-01T09:01:00.000Z" : null, s?.modifiedBy ?? null, ...details(wip, pm + no).map(d => d.value), pm, ...(DAILY ? [daily(wip, pm, no)] : [])]);
       }
     }
   }

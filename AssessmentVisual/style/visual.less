@@ -591,3 +591,15 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
+
+// v1.20: the compared numbers side by side
+.at-cmp-table-wrap { margin-top: 14px; overflow-x: auto; }
+.at-cmp-table {
+    border-collapse: collapse; font-variant-numeric: tabular-nums;
+    th { font-weight: 400; color: @muted; font-size: 11px; padding: 4px 10px; border-bottom: 1px solid @head-border; text-align: left; white-space: nowrap; }
+    td { padding: 4px 10px; border-bottom: 1px solid #f3f2f1; white-space: nowrap; vertical-align: top; }
+    .num { text-align: right; }
+    tr.main td { font-weight: 600; }
+    td.total { border-left: 1px solid @head-border; }
+}
+.at-cmp-chg { display: block; font-size: 10.5px; font-weight: 400; color: @muted; &.up { color: #b35c00; } &.down { color: #107c10; } }

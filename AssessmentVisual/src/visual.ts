@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, MonthValue, Revision, buildTimeline, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
+import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
 import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -70,6 +70,7 @@ interface ColumnIndex {
     previous: number;
     history: number;
     revisions: number;
+    daily: number;
     period: number;
     /** Key and info columns among the visible ones (the row label in the history panel). */
     labelCount: number;
@@ -144,6 +145,8 @@ export class Visual implements IVisual {
     private periods: number[] = [];
     private selectedPeriod: number | null = null;
     private monthly = new Map<string, Map<number, MonthValue>>();
+    /** Daily values field (v1.20): each customer's values per day (YYYY-MM-DD), for Compare. */
+    private daily = new Map<string, Map<string, MonthValue>>();
     private historyId: string | null = null;
     /** Months (YYYYMM) whose earlier versions are unfolded in the year list (v1.16). */
     private openRevMonths = new Set<number>();
@@ -390,6 +393,8 @@ export class Visual implements IVisual {
             : undefined;
         // Period field: every customer x month comes in; the table shows the newest month
         this.monthly = new Map();
+        this.daily = new Map();
+        const dailyLabels = idx.detailValues.map(i => cols[i].displayName);
         const allRows = rows;
         let months: Array<number | null> = [];
         if (idx.period >= 0) {
@@ -407,6 +412,11 @@ export class Visual implements IVisual {
                     date: idx.statusDate >= 0 ? toDate(r[idx.statusDate]) : null
                 });
                 this.monthly.set(k, map);
+                if (idx.daily >= 0) {
+                    const days = this.daily.get(k) ?? new Map<string, MonthValue>();
+                    parseDaily(r[idx.daily], dailyLabels).forEach((v, iso) => days.set(iso, v));
+                    this.daily.set(k, days);
+                }
             });
             rows = rows.filter((_, i) => months[i] === this.selectedPeriod);
         } else {
@@ -636,6 +646,7 @@ export class Visual implements IVisual {
             previous: byRole("previousComment")[0] ?? -1,
             history: byRole("history")[0] ?? -1,
             revisions: byRole("revisions")[0] ?? -1,
+            daily: byRole("dailyValues")[0] ?? -1,
             period: byRole("period")[0] ?? -1,
             labelCount: keys.length + details.length
         };
@@ -1679,13 +1690,34 @@ export class Visual implements IVisual {
         return list.length >= 2 ? list : fallback;
     }
 
-    /** A date's values: the report has one value per month, so a date gives its month's values. */
+    /**
+     * A date's values. With the Daily values field: that day, or the nearest day before it with values
+     * (at most 10 days back, e.g. a weekend); `assumedDate` marks that. Without it: the month's values.
+     */
     private compareEntry(customer: string, iso: string): HistoryEntry {
         const d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
         const m = monthKey(d);
+        const days = this.daily.get(customer);
+        if (days && days.size) {
+            // The day, or the nearest day before it with values (at most 10 days back, e.g. over a weekend)
+            const limit = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 10));
+            const hit = Array.from(days.keys()).filter(k => k <= iso && k >= limit).sort().pop();
+            const v = hit ? days.get(hit) : undefined;
+            return { month: v?.date ? monthKey(v.date) : m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: v?.date ?? d,
+                details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true,
+                assumedDate: !!hit && hit !== iso };
+        }
         const v = (this.monthly.get(customer) ?? new Map<number, MonthValue>()).get(m);
         return { month: m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: d,
             details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true };
+    }
+
+    /** "Values of 14.11.2026 (nearest day with values before 15.11.2026)" for a picked date. */
+    private compareNote(e: HistoryEntry, iso: string): string {
+        const dmy = (s: string) => s.split("-").reverse().join(".");
+        if (e.amount === null) return `No values for ${dmy(iso)}`;
+        if (!this.daily.size) return `The report has one value per month: the values of ${longMonth(e.month)}`;
+        return e.assumedDate ? `Values of ${dmy(isoDate(e.snapshotDate))} (nearest day with values before ${dmy(iso)})` : `Values of ${dmy(iso)}`;
     }
 
     /**
@@ -1742,9 +1774,14 @@ export class Visual implements IVisual {
 
         const dates = this.compareList(latest);
         const a = this.compareEntry(customer, dates[dates.length - 2]), b = this.compareEntry(customer, dates[dates.length - 1]);
+        const noteA = this.compareNote(a, dates[dates.length - 2]), noteB = this.compareNote(b, dates[dates.length - 1]);
         if (a.amount !== null && b.amount !== null) b.delta = b.amount - a.amount;
         const card = this.historyItem(b, label, a);
         card.className = "compare";
+        // Labels show the dates picked (the values may be of the nearest day before, see the date's tooltip)
+        const picked = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+        a.snapshotDate = picked(dates[dates.length - 2]);
+        b.snapshotDate = picked(dates[dates.length - 1]);
         const dayMonth = (d: Date) => `${MONTH_NAMES[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
         const dmy = (d: Date) => isoDate(d).split("-").reverse().join(".");
         // Line 1: "Sep 30 → Oct 31" (+2 when more dates are compared)
@@ -1759,8 +1796,10 @@ export class Visual implements IVisual {
         }
         // Line 2: "Total WIP 30.09.26 → 31.10.26", each date opens a date picker
         const as = card.querySelector(".at-hc-label");
-        as.replaceChildren(document.createTextNode(`${label || "Amount"} `),
-            this.datePick(dates[dates.length - 2], dates, true), document.createTextNode(" \u2192 "), this.datePick(dates[dates.length - 1], dates, true));
+        const pa = this.datePick(dates[dates.length - 2], dates, true), pb = this.datePick(dates[dates.length - 1], dates, true);
+        pa.title = noteA;
+        pb.title = noteB;
+        as.replaceChildren(document.createTextNode(`${label || "Amount"} `), pa, document.createTextNode(" \u2192 "), pb);
         const delta = card.querySelector<HTMLElement>(".at-hc-delta");
         if (delta) delta.title = delta.title.replace(/^Change from [^(]*/, `Change from ${dmy(a.snapshotDate)} `);
         const labels = card.querySelectorAll<HTMLElement>(".at-bars-month");
@@ -1861,7 +1900,9 @@ export class Visual implements IVisual {
                 grid.appendChild(c);
                 return c;
             };
-            cell("mon").appendChild(this.datePick(iso, dates, false));
+            const pick = this.datePick(iso, dates, false);
+            pick.title = this.compareNote(e, iso);
+            cell("mon").appendChild(pick);
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "\u2013";
             const chg = cell("chg");
             if (e.delta && e.amount !== null) {
@@ -1903,10 +1944,70 @@ export class Visual implements IVisual {
             this.renderHistory();
         });
         el.appendChild(add);
+        el.appendChild(this.compareTable(dates, entries, ctx.label));
         const chart = document.createElement("div");
         chart.className = "at-year-chart";
         el.appendChild(chart);
         this.drawYearChart(chart, entries, entries[entries.length - 1].month);
+    }
+
+    /**
+     * The compared numbers side by side (v1.20): one row per number (Total WIP and the Detail values),
+     * one column per date (oldest left), the change from the date before under each value, and the
+     * change from the first to the last date at the end.
+     */
+    private compareTable(dates: string[], entries: HistoryEntry[], label: string): HTMLElement {
+        const wrap = document.createElement("div");
+        wrap.className = "at-cmp-table-wrap";
+        const t = document.createElement("table");
+        t.className = "at-cmp-table";
+        const head = t.createTHead().insertRow();
+        const th = (text: string, cls = "", title = "") => {
+            const c = document.createElement("th");
+            c.textContent = text;
+            if (cls) c.className = cls;
+            if (title) c.title = title;
+            head.appendChild(c);
+        };
+        th("");
+        dates.forEach((iso, i) => th(iso.split("-").reverse().join("."), "num", this.compareNote(entries[i], iso)));
+        if (dates.length > 2) th("Change", "num", `From ${dates[0].split("-").reverse().join(".")} to ${dates[dates.length - 1].split("-").reverse().join(".")}`);
+        const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))));
+        const rows: Array<{ name: string; values: Array<number | null>; main?: boolean }> = [
+            { name: label || "Amount", values: entries.map(e => e.amount), main: true },
+            ...labels.map(l => ({ name: l, values: entries.map(e => e.details.find(d => d.label === l)?.value ?? null) }))
+        ];
+        const body = t.createTBody();
+        const fmt = (v: number) => this.format.format(v, "#,0");
+        const chip = (d: number) => {
+            const s = document.createElement("span");
+            s.className = "at-cmp-chg " + (d > 0 ? "up" : d < 0 ? "down" : "");
+            s.textContent = d === 0 ? "\u00B10" : `${d > 0 ? "+" : "\u2212"}${fmt(Math.abs(d))}`;
+            return s;
+        };
+        for (const r of rows) {
+            const tr = body.insertRow();
+            if (r.main) tr.className = "main";
+            const name = tr.insertCell();
+            name.textContent = r.name;
+            r.values.forEach((v, i) => {
+                const td = tr.insertCell();
+                td.className = "num";
+                const val = document.createElement("div");
+                val.textContent = v !== null ? fmt(v) : "\u2013";
+                td.appendChild(val);
+                const p = i > 0 ? r.values[i - 1] : null;
+                if (i > 0 && v !== null && p !== null) td.appendChild(chip(v - p));
+            });
+            if (dates.length > 2) {
+                const td = tr.insertCell();
+                td.className = "num total";
+                const f = r.values[0], l = r.values[r.values.length - 1];
+                if (f !== null && l !== null) td.appendChild(chip(l - f));
+            }
+        }
+        wrap.appendChild(t);
+        return wrap;
     }
 
     private revisionRow(grid: HTMLElement, r: Revision, month: number): void {
