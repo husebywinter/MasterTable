@@ -186,6 +186,8 @@ export class Visual implements IVisual {
     /** The Compare box and its date list (v1.19). */
     private readonly compareEl: HTMLElement;
     private compareListOpen = false;
+    /** The open date picker (v1.20.2). */
+    private datePickerEl: HTMLElement | null = null;
     private compareCtx: { customer: string; who: string; latest: number; label: string } | null = null;
     private snapshotHeader = "";
 
@@ -291,6 +293,10 @@ export class Visual implements IVisual {
         // Esc closes the year list
         document.addEventListener("keydown", e => {
             if (e.key !== "Escape") return;
+            if (this.datePickerEl) {
+                this.closeDatePicker();
+                return;
+            }
             if (this.compareListOpen) {
                 this.compareListOpen = false;
                 this.renderYear();
@@ -301,6 +307,7 @@ export class Visual implements IVisual {
             }
         });
         // A click outside the gear menu closes it
+        document.addEventListener("click", () => this.closeDatePicker());
         document.addEventListener("click", e => {
             if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
             this.historyMenuOpen = false;
@@ -1681,12 +1688,13 @@ export class Visual implements IVisual {
     }
 
     /** An earlier version under its month in the year list: when, comment and who (no amount or age split). */
-    /** The compared dates (YYYY-MM-DD, oldest first); default the last day of the two months before the latest. */
-    private compareList(latest: number): string[] {
-        const endOf = (m: number) => isoDate(new Date(Math.floor(m / 100), m % 100, 0));
-        const fallback = [endOf(addMonths(latest, -2)), endOf(addMonths(latest, -1))];
-        const list = Array.from(new Set(this.compareDates ?? fallback)).sort();
-        // Always two dates at least (two picks of the same date fall back to the default)
+    /** The compared dates (YYYY-MM-DD, oldest first); default yesterday and today. */
+    private compareList(): string[] {
+        // v1.20.2: default yesterday against today
+        const now = new Date();
+        const fallback = [isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)), isoDate(now)];
+        const list = (this.compareDates ?? fallback).slice().sort();
+        // Always two dates at least; the same day twice is kept (e.g. today and today)
         return list.length >= 2 ? list : fallback;
     }
 
@@ -1769,10 +1777,10 @@ export class Visual implements IVisual {
             this.compareOn = false;
             this.renderHistory();
         });
-        head.append(title, up, close);
+        head.append(title, close);
         el.appendChild(head);
 
-        const dates = this.compareList(latest);
+        const dates = this.compareList();
         const a = this.compareEntry(customer, dates[dates.length - 2]), b = this.compareEntry(customer, dates[dates.length - 1]);
         const noteA = this.compareNote(a, dates[dates.length - 2]), noteB = this.compareNote(b, dates[dates.length - 1]);
         if (a.amount !== null && b.amount !== null) b.delta = b.amount - a.amount;
@@ -1787,6 +1795,8 @@ export class Visual implements IVisual {
         // Line 1: "Sep 30 → Oct 31" (+2 when more dates are compared)
         const line1 = card.querySelector(".at-history-month");
         line1.replaceChildren(document.createTextNode(`${dayMonth(a.snapshotDate)} \u2192 ${dayMonth(b.snapshotDate)}`));
+        // ▴ on the first line, level with ▴ by Latest (v1.20.2)
+        line1.appendChild(up);
         if (dates.length > 2) {
             const more = document.createElement("span");
             more.className = "at-history-tag";
@@ -1796,7 +1806,7 @@ export class Visual implements IVisual {
         }
         // Line 2: "Total WIP 30.09.26 → 31.10.26", each date opens a date picker
         const as = card.querySelector(".at-hc-label");
-        const pa = this.datePick(dates[dates.length - 2], dates, true), pb = this.datePick(dates[dates.length - 1], dates, true);
+        const pa = this.datePick(dates.length - 2, dates, true), pb = this.datePick(dates.length - 1, dates, true);
         pa.title = noteA;
         pb.title = noteB;
         as.replaceChildren(document.createTextNode(`${label || "Amount"} `), pa, document.createTextNode(" \u2192 "), pb);
@@ -1805,39 +1815,134 @@ export class Visual implements IVisual {
         const labels = card.querySelectorAll<HTMLElement>(".at-bars-month");
         if (labels[0]) labels[0].textContent = dayMonth(b.snapshotDate);
         if (labels[1]) labels[1].textContent = dayMonth(a.snapshotDate);
-        const text = card.querySelector(".at-history-text");
-        if (text) text.textContent = `From ${a.amount !== null ? this.format.format(a.amount, "#,0") : "\u2013"} (${dmy(a.snapshotDate)})`;
+        // No comment line on the Compare card (v1.20.2)
+        card.querySelector(".at-hc-comment")?.remove();
         const track = document.createElement("ol");
         track.className = "at-history-track at-cmp-track";
         track.appendChild(card);
         el.appendChild(track);
     }
 
-    /** A compared date: short text ("30.09.26") or a date field; changing it replaces that date in the list. */
-    private datePick(value: string, dates: string[], short: boolean): HTMLElement {
-        const input = document.createElement("input");
-        input.type = "date";
-        input.value = value;
-        input.setAttribute("aria-label", "Compared date");
-        input.addEventListener("click", ev => {
+    /** The dates Compare can pick (v1.20.2): from the first day of the rolling 14 months up to today. */
+    private compareRange(latest: number): { min: string; max: string } {
+        const from = yearWindow(latest).from;
+        return { min: isoDate(new Date(Math.floor(from / 100), from % 100 - 1, 1)), max: isoDate(new Date()) };
+    }
+
+    /**
+     * A compared date (v1.20.2): a small link ("30.09.26", or "30.09.2026" in the list) that opens
+     * a compact calendar; picking a day replaces date number `index` (the same day twice is allowed).
+     */
+    private datePick(index: number, dates: string[], short: boolean): HTMLElement {
+        const value = dates[index];
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = short ? "at-cmp-date" : "at-cmp-date long";
+        b.textContent = short ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(2, 4)}` : value.split("-").reverse().join(".");
+        b.title = "Pick a date";
+        b.setAttribute("aria-haspopup", "dialog");
+        b.addEventListener("click", ev => {
             ev.stopPropagation();
-            try { (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not allowed here */ }
+            const range = this.compareCtx ? this.compareRange(this.compareCtx.latest) : { min: "0000-01-01", max: "9999-12-31" };
+            this.openDatePicker(b, value, range, iso => {
+                const next = dates.slice();
+                next[index] = iso;
+                this.compareDates = next;
+                this.renderHistory();
+            });
         });
-        input.addEventListener("change", () => {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(input.value)) return;
-            this.compareDates = dates.map(d => d === value ? input.value : d);
-            this.renderHistory();
-        });
-        if (!short) {
-            input.className = "at-cmp-input";
-            return input;
-        }
-        const l = document.createElement("label");
-        l.className = "at-cmp-date";
-        l.textContent = `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(2, 4)}`;
-        l.title = "Pick a date";
-        l.appendChild(input);
-        return l;
+        return b;
+    }
+
+    /** A compact calendar under `anchor` (Mon-first weeks); days outside the range are off. Esc or a click outside closes it. */
+    private openDatePicker(anchor: HTMLElement, value: string, range: { min: string; max: string }, onPick: (iso: string) => void): void {
+        this.closeDatePicker();
+        const pop = document.createElement("div");
+        pop.className = "at-dp";
+        pop.setAttribute("role", "dialog");
+        pop.setAttribute("aria-label", "Pick a date");
+        let shown = new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, 1);
+        const today = isoDate(new Date());
+        const monthOf = (iso: string) => iso.slice(0, 7);
+        const draw = () => {
+            pop.replaceChildren();
+            const head = document.createElement("div");
+            head.className = "at-dp-head";
+            const ym = isoDate(shown).slice(0, 7);
+            const nav = (text: string, label: string, step: number, off: boolean) => {
+                const n = document.createElement("button");
+                n.type = "button";
+                n.className = "at-dp-nav";
+                n.textContent = text;
+                n.title = label;
+                n.setAttribute("aria-label", label);
+                n.disabled = off;
+                n.addEventListener("click", ev => {
+                    ev.stopPropagation();
+                    shown = new Date(shown.getFullYear(), shown.getMonth() + step, 1);
+                    draw();
+                });
+                return n;
+            };
+            const title = document.createElement("span");
+            title.textContent = `${MONTH_NAMES[shown.getMonth()]} ${shown.getFullYear()}`;
+            head.append(nav("\u2039", "Previous month", -1, ym <= monthOf(range.min)), title, nav("\u203A", "Next month", 1, ym >= monthOf(range.max)));
+            pop.appendChild(head);
+            const grid = document.createElement("div");
+            grid.className = "at-dp-grid";
+            for (const d of ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) {
+                const c = document.createElement("span");
+                c.className = "at-dp-wd";
+                c.textContent = d;
+                grid.appendChild(c);
+            }
+            const lead = (shown.getDay() + 6) % 7;
+            for (let k = 0; k < lead; k++) grid.appendChild(document.createElement("span"));
+            const days = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+            for (let day = 1; day <= days; day++) {
+                const iso = isoDate(new Date(shown.getFullYear(), shown.getMonth(), day));
+                const c = document.createElement("button");
+                c.type = "button";
+                c.className = "at-dp-day" + (iso === value ? " on" : "") + (iso === today ? " today" : "");
+                c.textContent = String(day);
+                c.disabled = iso < range.min || iso > range.max;
+                c.addEventListener("click", ev => {
+                    ev.stopPropagation();
+                    this.closeDatePicker();
+                    onPick(iso);
+                });
+                grid.appendChild(c);
+            }
+            pop.appendChild(grid);
+            const foot = document.createElement("div");
+            foot.className = "at-dp-foot";
+            const t = document.createElement("button");
+            t.type = "button";
+            t.className = "at-dp-today";
+            t.textContent = "Today";
+            t.disabled = today < range.min || today > range.max;
+            t.addEventListener("click", ev => {
+                ev.stopPropagation();
+                this.closeDatePicker();
+                onPick(today);
+            });
+            foot.appendChild(t);
+            pop.appendChild(foot);
+        };
+        draw();
+        pop.addEventListener("click", ev => ev.stopPropagation());
+        (this.tipEl.parentElement ?? document.body).appendChild(pop);
+        const r = anchor.getBoundingClientRect();
+        const left = Math.max(4, Math.min(r.left, window.innerWidth - pop.offsetWidth - 4));
+        const below = r.bottom + 4 + pop.offsetHeight <= window.innerHeight;
+        pop.style.left = `${left}px`;
+        pop.style.top = `${below ? r.bottom + 4 : Math.max(4, r.top - pop.offsetHeight - 4)}px`;
+        this.datePickerEl = pop;
+    }
+
+    private closeDatePicker(): void {
+        this.datePickerEl?.remove();
+        this.datePickerEl = null;
     }
 
     /** ▴ on Compare: every compared date over the whole visual, like the 14-month list; dates can be added and removed. */
@@ -1852,7 +1957,7 @@ export class Visual implements IVisual {
         this.tipEl.style.display = "none";
         el.replaceChildren();
         el.style.display = "";
-        const dates = this.compareList(ctx.latest);
+        const dates = this.compareList();
         const entries = dates.map(d => this.compareEntry(ctx.customer, d));
         entries.forEach((e, i) => {
             const p = entries[i - 1];
@@ -1900,7 +2005,7 @@ export class Visual implements IVisual {
                 grid.appendChild(c);
                 return c;
             };
-            const pick = this.datePick(iso, dates, false);
+            const pick = this.datePick(dates.length - 1 - k, dates, false);
             pick.title = this.compareNote(e, iso);
             cell("mon").appendChild(pick);
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "\u2013";
@@ -1925,7 +2030,7 @@ export class Visual implements IVisual {
                 x.title = "Remove the date";
                 x.setAttribute("aria-label", x.title);
                 x.addEventListener("click", () => {
-                    this.compareDates = dates.filter(d => d !== iso);
+                    this.compareDates = dates.filter((_, n) => n !== dates.length - 1 - k);
                     this.renderHistory();
                 });
                 rm.appendChild(x);
@@ -1948,63 +2053,73 @@ export class Visual implements IVisual {
         const chart = document.createElement("div");
         chart.className = "at-year-chart";
         el.appendChild(chart);
-        this.drawYearChart(chart, entries, entries[entries.length - 1].month);
+        this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`));
     }
 
     /**
-     * The compared numbers side by side (v1.20): one row per number (Total WIP and the Detail values),
-     * one column per date (oldest left), the change from the date before under each value, and the
-     * change from the first to the last date at the end.
+     * The compared numbers (v1.20.1): laid out like the table and the 14-month list, one row per date
+     * (newest first) and the numbers across (Total WIP and the Detail values), the change from the date
+     * before under each value; with more than two dates a last row with the change from the first to the last date.
      */
     private compareTable(dates: string[], entries: HistoryEntry[], label: string): HTMLElement {
         const wrap = document.createElement("div");
         wrap.className = "at-cmp-table-wrap";
         const t = document.createElement("table");
         t.className = "at-cmp-table";
+        const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))));
+        const cols: Array<{ name: string; value: (e: HistoryEntry) => number | null; main?: boolean }> = [
+            { name: label || "Amount", value: e => e.amount, main: true },
+            ...labels.map(l => ({ name: l, value: (e: HistoryEntry) => e.details.find(d => d.label === l)?.value ?? null }))
+        ];
         const head = t.createTHead().insertRow();
-        const th = (text: string, cls = "", title = "") => {
+        const th = (text: string, cls = "") => {
             const c = document.createElement("th");
-            c.textContent = text;
-            if (cls) c.className = cls;
-            if (title) c.title = title;
+            c.className = cls;
+            const span = document.createElement("span");
+            span.className = "h-label";
+            span.textContent = text;
+            c.appendChild(span);
             head.appendChild(c);
         };
-        th("");
-        dates.forEach((iso, i) => th(iso.split("-").reverse().join("."), "num", this.compareNote(entries[i], iso)));
-        if (dates.length > 2) th("Change", "num", `From ${dates[0].split("-").reverse().join(".")} to ${dates[dates.length - 1].split("-").reverse().join(".")}`);
-        const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))));
-        const rows: Array<{ name: string; values: Array<number | null>; main?: boolean }> = [
-            { name: label || "Amount", values: entries.map(e => e.amount), main: true },
-            ...labels.map(l => ({ name: l, values: entries.map(e => e.details.find(d => d.label === l)?.value ?? null) }))
-        ];
-        const body = t.createTBody();
+        th("Date");
+        cols.forEach(c => th(c.name, "num"));
         const fmt = (v: number) => this.format.format(v, "#,0");
         const chip = (d: number) => {
             const s = document.createElement("span");
             s.className = "at-cmp-chg " + (d > 0 ? "up" : d < 0 ? "down" : "");
-            s.textContent = d === 0 ? "\u00B10" : `${d > 0 ? "+" : "\u2212"}${fmt(Math.abs(d))}`;
+            s.textContent = d === 0 ? "±0" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`;
             return s;
         };
-        for (const r of rows) {
+        const body = t.createTBody();
+        for (let k = entries.length - 1; k >= 0; k--) {
+            const e = entries[k], p = k > 0 ? entries[k - 1] : null;
             const tr = body.insertRow();
-            if (r.main) tr.className = "main";
+            const date = tr.insertCell();
+            date.textContent = dates[k].split("-").reverse().join(".");
+            date.title = this.compareNote(e, dates[k]);
+            cols.forEach(c => {
+                const td = tr.insertCell();
+                td.className = "num" + (c.main ? " main" : "");
+                const v = c.value(e);
+                const val = document.createElement("div");
+                val.textContent = v !== null ? fmt(v) : "–";
+                td.appendChild(val);
+                const pv = p ? c.value(p) : null;
+                if (v !== null && pv !== null) td.appendChild(chip(v - pv));
+            });
+        }
+        if (entries.length > 2) {
+            const tr = body.insertRow();
+            tr.className = "total";
             const name = tr.insertCell();
-            name.textContent = r.name;
-            r.values.forEach((v, i) => {
+            name.textContent = "Change";
+            name.title = `From ${dates[0].split("-").reverse().join(".")} to ${dates[dates.length - 1].split("-").reverse().join(".")}`;
+            cols.forEach(c => {
                 const td = tr.insertCell();
                 td.className = "num";
-                const val = document.createElement("div");
-                val.textContent = v !== null ? fmt(v) : "\u2013";
-                td.appendChild(val);
-                const p = i > 0 ? r.values[i - 1] : null;
-                if (i > 0 && v !== null && p !== null) td.appendChild(chip(v - p));
-            });
-            if (dates.length > 2) {
-                const td = tr.insertCell();
-                td.className = "num total";
-                const f = r.values[0], l = r.values[r.values.length - 1];
+                const f = c.value(entries[0]), l = c.value(entries[entries.length - 1]);
                 if (f !== null && l !== null) td.appendChild(chip(l - f));
-            }
+            });
         }
         wrap.appendChild(t);
         return wrap;
@@ -2137,7 +2252,7 @@ export class Visual implements IVisual {
     }
 
     /** Stacked columns per month (buckets up, Net On Account down) with the amount as a dashed line. */
-    private drawYearChart(box: HTMLElement, entries: HistoryEntry[], current: number): void {
+    private drawYearChart(box: HTMLElement, entries: HistoryEntry[], current: number, labels?: string[]): void {
         const n = this.barSegmentCount();
         const colors = this.barColors();
         const pts = entries.map(e => ({
@@ -2185,7 +2300,7 @@ export class Visual implements IVisual {
             }
             const isNow = p.e.month === current;
             el("text", { x: cx, y: H - 8, "text-anchor": "middle", "font-size": 11, fill: isNow ? "#252423" : "#605e5c", "font-weight": isNow ? 600 : 400 },
-                shortMonth(p.e.month));
+                labels?.[i] ?? shortMonth(p.e.month));
             if (p.amount !== null) linePts.push(`${cx},${y(p.amount)}`);
             // hover: the same tooltip as the bars
             const hit = el("rect", { x: cx - step / 2, y: top - 10, width: step, height: plotH + 20, fill: "transparent" }) as SVGRectElement;
@@ -2199,7 +2314,9 @@ export class Visual implements IVisual {
             if (p.amount === null) return;
             const cx = padL + step * i + step / 2, cy = y(p.amount);
             el("circle", { cx, cy, r: 3, fill: "#252423" });
-            const t = el("text", { x: cx, y: cy - 7, "text-anchor": "middle", "font-size": 10, fill: "#252423" }, this.shortAmount(p.amount));
+            // The label above the bar (not inside a bucket when the buckets reach higher than the amount)
+            const barTop = y(Math.max(p.buckets.reduce((s, v) => s + v, 0), p.amount));
+            const t = el("text", { x: cx, y: Math.min(cy, barTop) - 7, "text-anchor": "middle", "font-size": 10, fill: "#252423" }, this.shortAmount(p.amount));
             t.setAttribute("paint-order", "stroke");
             t.setAttribute("stroke", "#fff");
             t.setAttribute("stroke-width", "3");

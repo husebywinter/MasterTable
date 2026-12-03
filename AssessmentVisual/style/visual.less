@@ -571,8 +571,10 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-cmp-x { font: inherit; font-size: 11px; margin-left: auto; border: 0; background: none; color: @muted; cursor: pointer; padding: 0 2px; &:hover { color: @text; } }
 .at-cmp-add { font: inherit; font-size: 11px; border: 1px dashed @head-border; background: #fff; color: @sel; cursor: pointer; padding: 6px 10px; border-radius: 4px; white-space: nowrap; }
 .at-cmp-date {
-    position: relative; color: @sel; border-bottom: 1px dotted @sel; cursor: pointer;
-    input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+    font: inherit; color: @sel; background: none; border: 0; border-bottom: 1px dotted @sel; padding: 0; cursor: pointer;
+    &:hover { border-bottom-style: solid; }
+    &.long { font-variant-numeric: tabular-nums; border: 1px solid @head-border; border-radius: 3px; padding: 1px 6px; color: @text; }
+    &.long:hover { border-color: @sel; }
 }
 .at-year-cell.rev.com { display: flex; align-items: baseline; gap: 8px; }
 .at-year-cell.rev.com .at-year-text { flex: 1; min-width: 0; }
@@ -587,7 +589,6 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }
 .assessment-visual .at-cmp-track li.compare::before, .assessment-visual .at-cmp-track li.compare .at-history-dot { display: none; }
 .at-cmp-grid { grid-template-columns: 130px 96px 100px minmax(160px, 1.5fr) 30px; }
-.at-cmp-input { font: inherit; border: 1px solid @head-border; padding: 0 4px; }
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
@@ -599,7 +600,27 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     th { font-weight: 400; color: @muted; font-size: 11px; padding: 4px 10px; border-bottom: 1px solid @head-border; text-align: left; white-space: nowrap; }
     td { padding: 4px 10px; border-bottom: 1px solid #f3f2f1; white-space: nowrap; vertical-align: top; }
     .num { text-align: right; }
-    tr.main td { font-weight: 600; }
-    td.total { border-left: 1px solid @head-border; }
+    th { vertical-align: bottom; .h-label { display: inline-block; max-width: 7em; white-space: normal; line-height: 1.2; } }
+    th.num { text-align: right; }
+    td.main { font-weight: 600; }
+    tr.total td { border-top: 1px solid @head-border; color: @muted; }
 }
 .at-cmp-chg { display: block; font-size: 10.5px; font-weight: 400; color: @muted; &.up { color: #b35c00; } &.down { color: #107c10; } }
+
+// v1.20.2: compact date picker
+.at-dp {
+    position: fixed; z-index: 30; background: #fff; border: 1px solid @head-border; border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14); padding: 6px 8px 6px; font-size: 11px; width: 196px; box-sizing: border-box;
+}
+.at-dp-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+.at-dp-nav { font: inherit; font-size: 14px; line-height: 1; border: 0; background: none; color: @muted; cursor: pointer; padding: 0 6px;
+    &:hover:not(:disabled) { color: @sel; } &:disabled { opacity: 0.3; cursor: default; } }
+.at-dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; }
+.at-dp-wd { color: @muted; text-align: center; font-size: 10px; padding: 2px 0; }
+.at-dp-day { font: inherit; border: 0; background: none; border-radius: 3px; padding: 3px 0; cursor: pointer; color: @text; font-variant-numeric: tabular-nums;
+    &:hover:not(:disabled) { background: #eef4fb; }
+    &.today { box-shadow: inset 0 0 0 1px @sel; }
+    &.on { background: @sel; color: #fff; }
+    &:disabled { color: #c8c6c4; cursor: default; } }
+.at-dp-foot { display: flex; justify-content: flex-end; margin-top: 4px; border-top: 1px solid #f3f2f1; padding-top: 4px; }
+.at-dp-today { font: inherit; border: 0; background: none; color: @sel; cursor: pointer; padding: 0 2px; &:disabled { color: #c8c6c4; cursor: default; } }
