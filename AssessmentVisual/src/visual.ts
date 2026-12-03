@@ -1110,9 +1110,12 @@ export class Visual implements IVisual {
         // values (measures); one month more is read so the oldest month also gets its change
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
         const fill = span ? { ...span, from: addMonths(span.from, -1), values: this.monthly.get(row.customer) ?? new Map<number, MonthValue>() } : undefined;
-        const build = (hideRemoved: boolean) => fillReportDates(
-            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, hideRemoved, fill), allRevisions)
-            .filter(e => !(span && e.noComment && e.month < span.from));
+        const buildAll = (hideRemoved: boolean) => fillReportDates(
+            buildTimeline(parseHistory(row.value, 36), allRevisions, h.maxEntries.value, hideRemoved, fill), allRevisions);
+        // The month before the window is read but not shown: it gives the oldest month its change and its
+        // "month before" bar (v1.17.3)
+        const hiddenBefore = (e: HistoryEntry) => !!span && !!e.noComment && e.month < span.from;
+        const build = (hideRemoved: boolean) => buildAll(hideRemoved).filter(e => !hiddenBefore(e));
         // The timeline under the table never shows the history (cleared comments); only the year list does,
         // with "Show comment history"
         const entries = build(true);
@@ -1173,7 +1176,7 @@ export class Visual implements IVisual {
             el.appendChild(empty);
             return;
         }
-        for (const e of entries) byMonth.set(e.month, e);
+        for (const e of buildAll(true)) byMonth.set(e.month, e);
         const track = document.createElement("ol");
         track.className = "at-history-track";
         // The year's months are always single points; only older comments are grouped by quarter
