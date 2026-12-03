@@ -515,6 +515,13 @@ export class Visual implements IVisual {
     private toggleDrill(id: string): void {
         const customer = this.historyRows.get(id)?.customer ?? null;
         this.drillCustomer = this.drillCustomer === null ? customer : null;
+        // ▾ also opens the customer's Comment history (v1.17.2); it stays open on ▴
+        if (this.drillCustomer !== null && this.historyEnabled() && this.historyCustomer !== customer) {
+            this.historyCustomer = customer;
+            this.openRevMonths.clear();
+            this.yearOpen = false;
+            this.openQuarters.clear();
+        }
         this.loadData(this.lastDataView);
         this.render();
     }
@@ -1415,76 +1422,56 @@ export class Visual implements IVisual {
     }
 
     /** Gear bottom left of the year list: "Show comment history" (earlier versions and cleared comments; off by default). */
+    /**
+     * The gear (v1.17.2): after the code "mc" the comment history shows at once (no menu);
+     * a click on the gear while it shows hides it again, the next click shows it (no code again).
+     */
     private historySettings(): HTMLElement {
         const wrap = document.createElement("span");
         wrap.className = "at-history-settings";
         const gear = document.createElement("button");
         gear.type = "button";
-        gear.className = "at-history-gear" + (this.historyMenuOpen ? " on" : "");
+        const shown = !this.hideRevisions;
+        gear.className = "at-history-gear" + (shown || this.historyMenuOpen ? " on" : "");
         gear.textContent = "⚙";
-        gear.title = "History settings";
-        gear.setAttribute("aria-label", "History settings");
-        gear.setAttribute("aria-haspopup", "true");
+        gear.title = shown ? "Hide the comment history" : "Show the comment history";
+        gear.setAttribute("aria-label", gear.title);
+        gear.setAttribute("aria-pressed", String(shown));
         wrap.appendChild(gear);
+        const setShown = (v: boolean) => {
+            this.hideRevisions = !v;
+            this.hideRemoved = !v;
+            this.historyMenuOpen = false;
+            this.renderHistory();
+        };
+        // Code first: a guard against clicks, not real security
         const menu = () => {
             const m = document.createElement("div");
             m.className = "at-history-menu";
-            const option = (text: string, checked: boolean, set: (v: boolean) => void) => {
-                const l = document.createElement("label");
-                l.className = "at-check";
-                const box = document.createElement("input");
-                box.type = "checkbox";
-                box.checked = checked;
-                box.addEventListener("change", () => {
-                    set(box.checked);
-                    this.renderHistory();
-                });
-                l.append(box, document.createTextNode(text));
-                m.appendChild(l);
-            };
-            const options = () => {
-                option("Show comment history", !this.hideRevisions, v => {
-                    this.hideRevisions = !v;
-                    this.hideRemoved = !v;
-                    this.historyMenuOpen = true;
-                });
-            };
-            if (this.historyUnlocked) {
-                options();
-                return m;
-            }
-            // Code first: the options show when "mc" is typed (a guard against clicks, not real security)
             const code = document.createElement("input");
             code.type = "password";
             code.className = "at-history-code";
             code.placeholder = "Code";
             code.autocomplete = "off";
-            code.setAttribute("aria-label", "Code for the history settings");
+            code.setAttribute("aria-label", "Code for the comment history");
             const msg = document.createElement("div");
             msg.className = "at-history-code-msg";
-            const unlock = () => {
-                this.historyUnlocked = true;
-                m.replaceChildren();
-                options();
-                const top = parseFloat(m.style.top || "0"), h0 = m.dataset.h ? Number(m.dataset.h) : 0;
-                if (h0) m.style.top = `${Math.max(4, top + h0 - m.offsetHeight)}px`;
-            };
             code.addEventListener("input", () => {
                 msg.textContent = "";
-                if (code.value.trim().toLowerCase() === "mc") unlock();
+                if (code.value.trim().toLowerCase() === "mc") {
+                    this.historyUnlocked = true;
+                    setShown(true);
+                }
             });
             code.addEventListener("keydown", ev => {
                 ev.stopPropagation();
                 if (ev.key === "Enter") msg.textContent = "Wrong code";
             });
             m.append(code, msg);
-            window.setTimeout(() => {
-                m.dataset.h = String(m.offsetHeight);
-                code.focus();
-            }, 0);
+            window.setTimeout(() => code.focus(), 0);
             return m;
         };
-        // The menu is fixed (opens upwards from the gear), so the scrolling timeline does not cut it off
+        // The menu is fixed (opens upwards from the gear), so the scrolling list does not cut it off
         const open = () => {
             const m = menu();
             wrap.appendChild(m);
@@ -1496,8 +1483,10 @@ export class Visual implements IVisual {
             place();
             window.requestAnimationFrame(place);
         };
-        if (this.historyMenuOpen) open();
+        if (this.historyMenuOpen && !this.historyUnlocked) open();
         gear.addEventListener("click", () => {
+            if (shown) return setShown(false);
+            if (this.historyUnlocked) return setShown(true);
             this.historyMenuOpen = !this.historyMenuOpen;
             gear.classList.toggle("on", this.historyMenuOpen);
             if (this.historyMenuOpen) open();

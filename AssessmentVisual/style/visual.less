@@ -559,3 +559,6 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &:hover { color: @sel; }
 }
 .at-table tr.repeat td.c-label { color: transparent; }
+// v1.17.2: a long customer name is cut with "…" (the full name on hover), so the table needs less width
+.at-table td.c-label.c-text { max-width: 160px; }
+.at-table th.h-text .h-label { max-width: 10em; }

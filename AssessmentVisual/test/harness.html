@@ -73,7 +73,7 @@ if (DRIFT) {
   setTimeout(() => document.getElementById("statusdate").addEventListener("change", () => update()), 0);
 }
 const PERIOD = location.search.includes("period");
-const PERIOD_MONTHS = [202512, 202601, 202602, 202603, 202604, 202605, 202606, 202607, 202608, 202609, 202610, 202611];
+const PERIOD_MONTHS = [202509, 202510, 202511, 202512, 202601, 202602, 202603, 202604, 202605, 202606, 202607, 202608, 202609, 202610, 202611];
 // Detail values (WIP age buckets): split of an amount, different per month/customer
 const DETAIL_LABELS = ["Gross WIP 0-30 Days", "Gross WIP 31-60 Days", "Gross WIP 61-90 Days", "Gross WIP 91+ Days", "Gross WIP", "Net On Account"];
 function details(amount, seed) {
