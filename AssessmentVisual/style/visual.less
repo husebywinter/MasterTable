@@ -562,3 +562,18 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 // v1.17.2: a long customer name is cut with "…" (the full name on hover), so the table needs less width
 .at-table td.c-label.c-text { max-width: 160px; }
 .at-table th.h-text .h-label { max-width: 10em; }
+
+// ── v1.18: Compare card next to Latest; version rows with the submitted time on the right ──
+.assessment-visual .at-history-track li.compare .at-history-dot { background: #fff; border: 1px solid @sel; box-sizing: border-box; }
+.assessment-visual .at-history-track li.compare .at-hc-label { white-space: nowrap; }
+.assessment-visual .at-history-track li.compare .at-history-text { color: @muted; }
+.assessment-visual .at-history-track li.compare.off { flex: 0 0 auto; max-width: none; display: flex; align-items: center; padding-top: 18px; }
+.at-cmp-x { font: inherit; font-size: 11px; margin-left: auto; border: 0; background: none; color: @muted; cursor: pointer; padding: 0 2px; &:hover { color: @text; } }
+.at-cmp-add { font: inherit; font-size: 11px; border: 1px dashed @head-border; background: #fff; color: @sel; cursor: pointer; padding: 6px 10px; border-radius: 4px; white-space: nowrap; }
+.at-cmp-date {
+    position: relative; color: @sel; border-bottom: 1px dotted @sel; cursor: pointer;
+    input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+}
+.at-year-cell.rev.com { display: flex; align-items: baseline; gap: 8px; }
+.at-year-cell.rev.com .at-year-text { flex: 1; min-width: 0; }
+.at-year-cell.rev .at-rev-right { flex: none; white-space: nowrap; margin-left: auto; }

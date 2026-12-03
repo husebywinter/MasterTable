@@ -1,0 +1,138 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>v1.18 dummy</title>
+<style>
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:12px;color:#252423;background:#fff;margin:16px;max-width:1150px}
+h1{font-size:17px;font-weight:600;margin:0 0 6px}
+h2{font-size:13px;font-weight:600;margin:22px 0 6px;color:#605e5c}
+.badge{display:inline-block;background:#eaf3fb;color:#106ebe;padding:2px 8px;margin:0 0 10px}
+table{border-collapse:collapse;width:100%}
+th{font-weight:400;color:#605e5c;text-align:right;vertical-align:bottom;padding:4px 6px;border-bottom:1px solid #c8c6c4}
+th.l,td.l{text-align:left}
+td{padding:5px 6px;border-bottom:1px solid #edebe9;text-align:right;white-space:nowrap}
+.age{background:#faf9f8}
+tr.sel td{box-shadow:inset 0 1px 0 #0078d4,inset 0 -1px 0 #0078d4}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 #0078d4,inset 0 1px 0 #0078d4,inset 0 -1px 0 #0078d4}
+tr.row{cursor:pointer}
+.drill{color:#605e5c;margin-right:5px}
+.hist{border:1px solid #e1dfdd;border-radius:6px;padding:10px 12px;margin-top:8px}
+.hh{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+.hh strong{font-size:13px}
+.muted{color:#605e5c}
+.track{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.card{flex:none;width:200px;border:1px solid #e1dfdd;border-radius:6px;padding:8px 10px}
+.card.latest{border-color:#0078d4}
+.card .m{font-weight:600}
+.tag{font-size:10px;background:#0078d4;color:#fff;padding:0 5px;border-radius:3px;margin-left:4px}
+.amt{font-size:15px;font-weight:600;margin:2px 0}
+.dn{color:#a4262c;font-size:11px}.up{color:#107c10;font-size:11px}
+.bar{display:flex;height:9px;margin:3px 0;border-radius:2px;overflow:hidden}
+.bar span{display:block}
+.bar.prev{opacity:.45}
+.bl{font-size:10px;color:#605e5c}
+.cmt{margin-top:5px}
+.foot{font-size:11px;color:#8a8886;margin-top:3px}
+.track{align-items:stretch}
+.cmp{width:230px}
+.cmp .bl{white-space:nowrap}
+.dl{position:relative;color:#0078d4;border-bottom:1px dotted #0078d4;cursor:pointer}
+.dl input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.addcmp{flex:none;align-self:center;border:1px dashed #c8c6c4;background:#fff;color:#0078d4;padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit}
+.x{float:right;border:0;background:none;color:#605e5c;cursor:pointer}
+.year{border:1px solid #e1dfdd;border-radius:6px;padding:10px 12px}
+.yg{display:grid;grid-template-columns:150px 100px 90px 1fr 1.4fr;border-top:1px solid #edebe9}
+.yg>div{padding:6px;border-bottom:1px solid #edebe9}
+.yg .hd{color:#605e5c;border-bottom:1px solid #c8c6c4}
+.yg .num{text-align:right}
+.rev{background:#faf9f8;color:#605e5c}
+.rev.mon{padding-left:22px}
+.rtag{font-size:10px;padding:0 5px;border:1px solid #c8c6c4;border-radius:3px;margin-left:6px}
+.rtag.rm{color:#a4262c;border-color:#a4262c}
+.right{float:right;color:#8a8886}
+.toggle{color:#0078d4;cursor:pointer;font-size:11px}
+.new{background:#fff4ce;padding:0 3px}
+.note{margin-top:22px;padding:10px;border:1px dashed #c8c6c4;color:#605e5c;line-height:1.5}
+</style></head><body>
+
+<h1>WIP – topp 10 kunder</h1>
+<div class="badge">Status as of 03.12.2026 · December 2026</div>
+<table>
+<thead><tr><th class="l">Kundenummer</th><th class="l">Kundenavn</th><th class="l">Month</th><th class="l">Date</th><th>WIP ▾</th><th class="age">Gross WIP<br>0-30</th><th class="age">31-60</th><th class="age">61-90</th><th class="age">91+</th><th>Net On<br>Account</th><th class="l">Comment</th></tr></thead>
+<tbody id="tb"></tbody>
+</table>
+
+<div class="hist">
+  <div class="hh"><strong>Comment history</strong><span class="muted" id="who"></span>
+    <span class="new">New: open on start, on the row with the highest WIP</span></div>
+  <div class="track" id="track"></div>
+</div>
+
+<h2>14-month list (▴) with comment history on – version rows</h2>
+<div class="year">
+  <div class="yg" id="yg"></div>
+</div>
+
+<div class="note">
+<b>1.</b> Comment history is open when the visual opens, for the first row (highest WIP). Click another row to switch.<br>
+<b>2.</b> Version rows: under Month the <b>Date</b> the version belongs to (snapshot date); submitted date and time on the right, next to Replaced / Removed.<br>
+<b>3.</b> Next to Dec 2026 (Latest): an optional <b>Compare</b> box (+ Compare / ✕). Two dates the user picks; default the last day of the two months before (31.10.2026 and 30.11.2026). Shows Total WIP, change and age split for both.<br>
+Note: the report has one value per month, so a date gives the values of its month (the month-end values).
+</div>
+
+<script>
+const C=["#0f6cbd","#4f9fe0","#f2a33a","#d13438"], NET="#17414d";
+const cust=[["100107","Equinor",3496000],["100100","Statens vegvesen",2904000],["100121","Bane NOR",1985000],["100135","Statkraft",1301000],["100114","Nye Veier",1108000]];
+const fmt=n=>n.toLocaleString("nb-NO").replace(/ /g," ").replace("-","−");
+const ages=w=>[Math.round(w*.55),Math.round(w*.2),Math.round(w*.15),Math.round(w*.1)];
+let sel=0, cmpOn=true;
+const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function months(w){const out=[];for(let k=13;k>=0;k--){const d=new Date(2026,11-k,1);const f=k===0?1:1-0.03*k+((k%3)*0.025);out.push({m:d.getMonth(),y:d.getFullYear(),w:Math.round(w*f/1000)*1000});}return out;}
+function bar(w,prev){const a=ages(w),net=Math.round(w*.015),tot=w+net;return `<div class="bar${prev?" prev":""}"><span style="flex:${net};background:${NET}"></span><span style="width:2px"></span>${a.map((v,i)=>`<span style="flex:${v};background:${C[i]}"></span>`).join("")}</div>`;}
+function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function valAt(isoStr){const d=new Date(isoStr);const ms=months(cust[sel][2]);const hit=ms.find(x=>x.y===d.getFullYear()&&x.m===d.getMonth());return hit?hit.w:null;}
+function cmpBox(){
+  const a=document.getElementById("ca")?.value||"2026-10-31", b=document.getElementById("cb")?.value||"2026-11-30";
+  const va=valAt(a), vb=valAt(b), d=(va!==null&&vb!==null)?vb-va:null;
+  const lab=s=>{const x=new Date(s);return x.getDate()+"."+String(x.getMonth()+1).padStart(2,"0")+"."+x.getFullYear()};
+  // A date is a short link (same line height as "Total WIP 30.11"); a click opens the date picker
+  const pick=(id,v)=>{const x=new Date(v);return `<label class="dl" title="Pick a date">${String(x.getDate()).padStart(2,"0")}.${String(x.getMonth()+1).padStart(2,"0")}.${String(x.getFullYear()).slice(2)}<input type="date" id="${id}" value="${v}" onchange="draw()" onclick="this.showPicker&&this.showPicker()"></label>`;};
+  const short=s=>{const x=new Date(s);return M[x.getMonth()]+" "+String(x.getDate()).padStart(2,"0")};
+  // Same lines as a month card: title, "Total WIP <date>", amount + change, this bar, the bar before, comment line
+  return `<div class="card cmp"><div class="m">Compare<button class="x" title="Remove the comparison" onclick="cmpOn=false;draw()">✕</button></div>
+   <div class="bl">Total WIP ${pick("ca",a)} → ${pick("cb",b)}</div>
+   <div class="amt">${vb!==null?fmt(vb):"–"} ${d!==null?`<span class="${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${fmt(Math.abs(d))}</span>`:""}</div>
+   ${vb!==null?`<div class="bl">${short(b)}</div>${bar(vb)}`:""}${va!==null?`<div class="bl">${short(a)}</div>${bar(va,true)}`:""}
+   <div class="cmt muted">From ${va!==null?fmt(va):"–"} (${lab(a)})</div></div>`;
+}
+function draw(){
+  document.getElementById("tb").innerHTML=cust.map((c,i)=>`<tr class="row ${i===sel?"sel":""}" onclick="sel=${i};draw()"><td class="l"><span class="drill">▾</span>${c[0]}</td><td class="l">${c[1]}</td><td class="l">Dec 26</td><td class="l">03.12.2026</td><td>${fmt(c[2])}</td>${ages(c[2]).map(v=>`<td class="age">${fmt(v)}</td>`).join("")}<td>${fmt(-Math.round(c[2]*.015))}</td><td class="l muted">–</td></tr>`).join("");
+  document.getElementById("who").textContent=cust[sel][0]+" · "+cust[sel][1];
+  const ms=months(cust[sel][2]).slice(-4);
+  let html=ms.map((x,i)=>{const p=i>0?ms[i-1]:null;const d=p?x.w-p.w:null;const last=i===ms.length-1;
+    return `<div class="card ${last?"latest":""}"><div class="m">${M[x.m]} ${x.y}${last?'<span class="tag">Latest</span> ▴':""}</div><div class="bl">Total WIP ${last?"03.12":new Date(x.y,x.m+1,0).getDate()+"."+String(x.m+1).padStart(2,"0")}</div>
+    <div class="amt">${fmt(x.w)} ${d!==null?`<span class="${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${fmt(Math.abs(d))}</span>`:""}</div>
+    <div class="bl">${M[x.m]}</div>${bar(x.w)}${p?`<div class="bl">${M[p.m]}</div>${bar(p.w,true)}`:""}
+    <div class="cmt">${i===2?"Venter på endringsordre":i===1?"Fakturert i oktober":'<span class="muted">No comment submitted</span>'}</div>
+    ${i<3&&i>0?'<div class="foot">kari · submitted 2 Dec, 10:01</div>':""}</div>`;}).join("");
+  html+=cmpOn?cmpBox():`<button class="addcmp" onclick="cmpOn=true;draw()">+ Compare</button>`;
+  document.getElementById("track").innerHTML=html;
+  const t=document.getElementById("track"); t.scrollLeft=t.scrollWidth;
+  year();
+}
+function year(){
+  const rows=[`<div class="hd">Month</div><div class="hd num">Total WIP</div><div class="hd num">Change</div><div class="hd">Age split</div><div class="hd">Comment</div>`];
+  const ms=months(cust[sel][2]).reverse().slice(0,3);
+  ms.forEach((x,i)=>{const p=months(cust[sel][2]).reverse()[i+1];const d=x.w-p.w;
+    rows.push(`<div><b>${M[x.m]} ${x.y}</b></div><div class="num">${fmt(x.w)}</div><div class="num ${d<0?"dn":"up"}">${d<0?"▼":"▲"} ${fmt(Math.abs(d))}</div><div>${bar(x.w)}</div>
+      <div>${i===1?"Venter på endringsordre":"Fakturert i oktober"}<div class="foot">kari · submitted 2 Dec, 10:01</div>${i===1?'<div class="toggle">2 earlier versions ▾</div>':""}</div>`);
+    if(i===1){
+      [["30.10.2026","Endringsordre sendt","Replaced","per","28 Oct 2026, 14:12"],["15.10.2026","","Removed","kari","16 Oct 2026, 08:40"]].forEach(r=>{
+        rows.push(`<div class="rev mon"><span class="new">${r[0]}</span></div><div class="rev"></div><div class="rev"></div><div class="rev"></div>
+        <div class="rev">${r[1]||'<i style="color:#a4262c">Comment removed</i>'}<span class="right">${r[3]} · <span class="new">${r[4]}</span><span class="rtag ${r[2]==="Removed"?"rm":""}">${r[2]}</span></span></div>`);
+      });
+    }
+  });
+  document.getElementById("yg").innerHTML=rows.join("");
+}
+draw();
+</script>
+</body></html>
