@@ -1526,7 +1526,7 @@ export class Visual implements IVisual {
                 el.scrollTop = y;
             });
             com.appendChild(tog);
-            if (open) older.forEach(r => this.revisionRow(grid, r, e));
+            if (open) older.forEach(r => this.revisionRow(grid, r));
         });
         el.appendChild(grid);
 
@@ -1545,8 +1545,8 @@ export class Visual implements IVisual {
         }
     }
 
-    /** An earlier version under its month in the year list: when, the month's amount from the report, comment, who (no age split). */
-    private revisionRow(grid: HTMLElement, r: Revision, e: HistoryEntry): void {
+    /** An earlier version under its month in the year list: when, comment and who (no amount or age split). */
+    private revisionRow(grid: HTMLElement, r: Revision): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
             c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : ""].filter(Boolean).join(" ");
@@ -1554,7 +1554,7 @@ export class Visual implements IVisual {
             return c;
         };
         cell("mon").textContent = r.at ? dateTimeText(r.at) : "";
-        cell("num").textContent = !r.removed && e.amount !== null ? this.format.format(e.amount, "#,0") : "";
+        cell("num");
         cell("chg");
         cell("bar");   // no age split on an earlier version
         const com = cell("com");

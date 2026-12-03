@@ -218,9 +218,8 @@ Bruker = USERPRINCIPALNAME ()
 //
 // WIP (måned) =
 // VAR valgt = [Valgt måned]
-// VAR fra =                // 14 måneder før valgt måned (rullerende 14 + én for endringen)
-//     VAR d = DATE ( INT ( valgt / 100 ), MOD ( valgt, 100 ) - 14, 1 )
-//     RETURN YEAR ( d ) * 100 + MONTH ( d )
+// VAR i = INT ( valgt / 100 ) * 12 + MOD ( valgt, 100 ) - 1 - 14
+// VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1   // 14 måneder før valgt (apr 2026: feb 2025)
 // VAR m = SELECTEDVALUE ( Periode[ÅrMåned] )
 // RETURN
 //     IF (
