@@ -192,3 +192,20 @@ console.log("history tests passed");
     assert.deepEqual(parseDetails('[{"label":"A","value":"1"},{"value":2},null]'), [{ label: "A", value: null }]);
     console.log("details tests passed");
 }
+
+// v1.16.1: a cleared month still shows the report's amount and age split (and the change)
+{
+    const { buildTimeline } = require("../.tmp/test/history.js");
+    const revs = new Map([[202609, [
+        { at: new Date(2026, 11, 1, 9), by: "torw", amount: null, snapshotDate: null, category: null, details: [], comment: null, removed: true },
+        { at: new Date(2026, 9, 1), by: "torw", amount: 100, snapshotDate: new Date(2026, 8, 30), category: null, details: [], comment: "x", removed: false }]]]);
+    const det = [{ label: "Gross WIP 0-30 Days", value: 50 }, { label: "Net On Account", value: -5 }];
+    const values = new Map([[202608, { amount: 90, details: det }], [202609, { amount: 110, details: det }], [202610, { amount: 120, details: det }]]);
+    const t = buildTimeline([], revs, 36, false, { from: 202608, to: 202610, current: 202610, values });
+    const sep = t.find(e => e.month === 202609);
+    assert.equal(sep.removed, true, "the month is still marked as cleared");
+    assert.equal(sep.amount, 110, "a cleared month shows the report's amount");
+    assert.equal(sep.details.length, 2, "and the age split");
+    assert.equal(t.find(e => e.month === 202610).delta, 10, "the next month's change is from the cleared month");
+    console.log("cleared-month values tests passed");
+}
