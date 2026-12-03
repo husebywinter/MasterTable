@@ -209,14 +209,6 @@ export class AssessmentModel {
         }
     }
 
-    /** The date picked for a row (month view): saved as its snapshot date. */
-    setSnapshotDate(id: string, date: string): void {
-        const row = this.byId.get(id);
-        if (row) row.snapshotDate = date;
-        const kept = this.editSnapshots.get(id);
-        if (kept) kept.date = date;
-    }
-
     /** Current snapshot: from the row when it is in the data, else the values when it was edited. */
     private snapshotOf(id: string): Snapshot {
         const row = this.byId.get(id);

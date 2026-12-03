@@ -174,8 +174,6 @@ export class Visual implements IVisual {
     private drillCustomer: string | null = null;
     /** Position of the Month column in the month view (newest first), -1 otherwise. */
     private drillMonthCol = -1;
-    /** Dates picked in the month view, per row id (YYYY-MM-DD). */
-    private readonly drillDates = new Map<string, string>();
     private lastDataView: DataView | undefined;
     private snapshotHeader = "";
 
@@ -255,8 +253,7 @@ export class Visual implements IVisual {
             },
             onSave: () => void this.save(),
             onRowClick: id => this.toggleHistory(id),
-            onDrill: id => this.toggleDrill(id),
-            onDate: (id, v) => this.setDate(id, v)
+            onDrill: id => this.toggleDrill(id)
         });
 
         this.historyEl = document.createElement("div");
@@ -412,19 +409,23 @@ export class Visual implements IVisual {
         } else {
             this.drillCustomer = null;
         }
-        const dated = drill !== null && idx.statusDate >= 0;
+        // Month and Date columns (v1.17.1): in the month view, and in the main view for the month shown (status as of)
+        const withMonth = drill !== null || monthOfRows !== null;
+        const dated = withMonth && idx.statusDate >= 0;
         this.drillMonthCol = drill ? idx.labelCount : -1;
-        if (drill) {
+        if (withMonth) {
             const at = idx.labelCount;
             this.columns.splice(at, 0, { header: "Month", numeric: false });
             this.columnRoles.splice(at, 0, "month");
             this.formats.splice(at, 0, undefined);
-            this.valueColumns.forEach(v => { if (v.col >= at) v.col++; });
             if (dated) {
-                this.columns.push({ header: "Date", numeric: false });
-                this.columnRoles.push("date");
-                this.formats.push(undefined);
+                // Date (the status date saved with the comment) right after Month
+                this.columns.splice(at + 1, 0, { header: "Date", numeric: false });
+                this.columnRoles.splice(at + 1, 0, "date");
+                this.formats.splice(at + 1, 0, undefined);
             }
+            const added = dated ? 2 : 1;
+            this.valueColumns.forEach(v => { if (v.col >= at) v.col += added; });
         }
         this.applyColumnFlags();
         const today = new Date();
@@ -434,20 +435,19 @@ export class Visual implements IVisual {
         const source: SourceRow[] = rows.map((row, n) => {
             const m = rowMonths[n];
             const keys = [...(m !== null ? [String(m)] : []), ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))];
-            const id = rowId(keys);
-            const date = idx.statusDate < 0 ? undefined
-                : this.drillDates.get(id) ?? (drill && m !== null ? defaultDate(m) : this.statusIso);
+            const date = idx.statusDate < 0 ? undefined : drill && m !== null ? defaultDate(m) : this.statusIso;
             const cells = idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i]));
             const sort = idx.shown.map(i => Visual.sortValue(Visual.cell(row[i])));
             const raw = idx.shown.map(i => (Visual.isBlank(row[i]) ? null : Visual.cell(row[i]) as RawValue));
-            if (drill) {
+            if (withMonth) {
                 cells.splice(idx.labelCount, 0, m !== null ? shortMonth(m) : "");
                 sort.splice(idx.labelCount, 0, m);
                 raw.splice(idx.labelCount, 0, m !== null ? shortMonth(m) : null);
                 if (dated) {
-                    cells.push(date ?? "");
-                    sort.push(date ?? null);
-                    raw.push(date ?? null);
+                    const shown = date ? date.split("-").reverse().join(".") : "";
+                    cells.splice(idx.labelCount + 1, 0, shown);
+                    sort.splice(idx.labelCount + 1, 0, date ?? null);
+                    raw.splice(idx.labelCount + 1, 0, shown || null);
                 }
             }
             return {
@@ -519,13 +519,6 @@ export class Visual implements IVisual {
         this.render();
     }
 
-    /** A date picked in the month view: kept for the row and saved with its comment. */
-    private setDate(id: string, value: string): void {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
-        this.drillDates.set(id, value);
-        this.edit(id, () => this.model.setSnapshotDate(id, value));
-    }
-
     /**
      * "Sorter etter" lists the value columns of the current data, so the
      * dropdown items are set here; the saved choice is matched by queryName.
@@ -585,9 +578,8 @@ export class Visual implements IVisual {
             const role = this.columnRoles[i];
             c.hidden = (role === "key" && !showKeys);
             c.detail = role === "detail";
-            c.after = role === "after" || role === "date";
+            c.after = role === "after";
             c.label = role === "key" || role === "info";
-            c.date = role === "date";
         });
     }
 

@@ -14,8 +14,6 @@ export interface Column {
     detail?: boolean;
     /** A key or info column (the customer); left blank on the later rows of the month view. */
     label?: boolean;
-    /** An editable date (YYYY-MM-DD in the cell): the month view's Date column. */
-    date?: boolean;
 }
 
 export interface TableOptions {
@@ -50,8 +48,6 @@ export interface TableCallbacks {
     onRowClick?(id: string): void;
     /** The ▾ / ▴ arrow by the customer. */
     onDrill?(id: string): void;
-    /** A date picked in the Date column. */
-    onDate?(id: string, value: string): void;
 }
 
 /** Filter for the category column: all, without category, or one category. */
@@ -268,19 +264,9 @@ export class TableView {
             const c = opts.columns[i];
             const td = tr.insertCell();
             td.className = (c?.numeric ? "c-num" : "c-text") + (c?.detail ? " c-detail" : "") + (c?.after ? " c-after" : "")
-                + (c?.label ? " c-label" : "") + (c?.date ? " c-date" : "");
-            if (c?.date) {
-                const input = document.createElement("input");
-                input.type = "date";
-                input.value = r.cells[i];
-                input.dataset.field = "date";
-                input.setAttribute("aria-label", c.header);
-                input.addEventListener("change", () => { if (input.value) this.cb.onDate?.(r.id, input.value); });
-                td.appendChild(input);
-            } else {
-                td.textContent = r.cells[i];
-                td.title = r.cells[i];
-            }
+                + (c?.label ? " c-label" : "");
+            td.textContent = r.cells[i];
+            td.title = r.cells[i];
             if (arrow) {
                 arrow = false;
                 const up = opts.drill === "up";
