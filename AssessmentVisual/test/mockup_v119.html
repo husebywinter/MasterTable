@@ -1,0 +1,122 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>v1.19 dummy</title>
+<style>
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:12px;color:#252423;background:#fff;margin:16px;max-width:1100px}
+.panel{position:relative;border:1px solid #e1dfdd;border-radius:6px;padding:10px 12px;min-height:240px}
+.hh{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}.hh strong{font-size:13px}
+.muted{color:#605e5c}
+.row{display:flex;align-items:stretch}
+.wrap{position:relative;display:flex;gap:12px;align-items:stretch}
+.cbox{flex:0 0 220px;min-height:0}
+.hist{flex:1;min-width:0;position:static}
+.cbox .hh{align-items:center;gap:4px}
+.cmp{padding-top:24px}
+.wrap .ov{z-index:5}
+.track{display:flex;overflow:hidden;flex:1;padding-top:6px}
+.it{flex:0 0 190px;position:relative;padding:18px 16px 0 0}
+.it::before{content:"";position:absolute;top:5px;left:0;right:0;height:1px;background:#c8c6c4}
+.dot{position:absolute;top:0;left:0;width:11px;height:11px;border-radius:50%;background:#a19f9d}
+.latest .dot{background:#0078d4}
+.m{font-weight:600;display:flex;align-items:center;gap:6px;font-size:12.5px}
+.tag{font-weight:400;padding:0 6px;border-radius:8px;background:#eef4fb;color:#0078d4;font-size:11px}
+.btn{border:0;background:none;color:#0078d4;cursor:pointer;font:inherit;padding:0 2px}
+.x{margin-left:auto;color:#605e5c}
+.lab{color:#605e5c;font-size:11px;margin-top:2px;white-space:nowrap}
+.dl{color:#0078d4;border-bottom:1px dotted #0078d4}
+.amt{font-size:15px;font-weight:600;margin:2px 0;display:flex;gap:6px;align-items:baseline}
+.d{font-size:11px;font-weight:400;padding:0 5px;border-radius:3px}
+.d.up{background:#fdf0e1;color:#b35c00}.d.dn{background:#e7f3e7;color:#107c10}
+.bars{display:grid;grid-template-columns:42px 1fr;gap:3px 4px;align-items:center;margin:4px 0}
+.bl{font-size:10.5px;color:#605e5c}
+.bar{display:flex;height:7px;border-radius:4px;overflow:hidden}.bar span{display:block}.bar.prev{opacity:.4}
+.cm{color:#605e5c;margin-top:6px}
+.new{outline:2px solid #f2c94c;outline-offset:2px;border-radius:2px}
+/* the date list over the whole visual */
+.ov{position:absolute;inset:0;background:#fff;border-radius:6px;padding:10px 12px;display:none;overflow:auto}
+.ov.open{display:block}
+.g{display:grid;grid-template-columns:150px 110px 100px 1fr 30px;border-top:1px solid #edebe9}
+.g>div{padding:7px 6px;border-bottom:1px solid #edebe9;display:flex;align-items:center}
+.g .hd{color:#605e5c;border-bottom:1px solid #c8c6c4}
+.g .num{justify-content:flex-end}
+.g .bar{flex:1;height:10px}
+.wrap:has(.ov.open){min-height:430px}
+.g input{font:inherit;border:1px solid #c8c6c4;padding:1px 4px}
+.add{margin-top:8px;border:1px dashed #c8c6c4;background:#fff;color:#0078d4;padding:5px 10px;border-radius:4px;cursor:pointer;font:inherit}
+.chart{display:flex;align-items:flex-end;gap:18px;height:120px;margin-top:14px;padding:0 10px;border-bottom:1px solid #c8c6c4}
+.col{display:flex;flex-direction:column-reverse;width:34px}
+.cl{display:flex;gap:18px;padding:3px 10px;font-size:10.5px;color:#605e5c}.cl span{width:34px;text-align:center}
+.note{margin-top:18px;padding:10px;border:1px dashed #c8c6c4;color:#605e5c;line-height:1.5}
+</style></head><body>
+
+<div class="wrap">
+<div class="panel cbox new">
+  <div class="hh"><strong>Compare</strong><button class="btn" title="Show the compared dates" onclick="ov(true)">▴</button><button class="btn x" title="Remove the comparison">✕</button></div>
+  <div class="cmp" id="cmp"></div>
+</div>
+<div class="panel hist" id="panel">
+  <div class="hh"><strong>Comment history</strong><span class="muted">100107 · Equinor</span></div>
+  <div class="row">
+    <div class="track" id="track"></div>
+  </div>
+
+  <div class="ov" id="ov">
+    <div class="hh"><strong>Compare dates</strong><span class="muted">100107 · Equinor</span>
+      <span style="margin-left:auto"><button class="btn" title="Back (Esc)" onclick="ov(false)">▾</button></span></div>
+    <div class="g" id="g"></div>
+    <button class="add" onclick="addDate()">+ Add date</button>
+    <div class="chart" id="chart"></div><div class="cl" id="cl"></div>
+  </div>
+</div>
+</div>
+
+<div class="note">
+<b>1.</b> Compare in its own box to the left of Comment history (same height, lines level with the month cards); ▴ and ✕ in its header.<br>
+<b>2.</b> ▴ on Compare opens a page over the whole visual, like the 14-month list: one row per date (Date, Total WIP, Change from the date before, Age split). Pick a date in the row; ✕ removes it; <b>+ Add date</b> adds one (the last day of the month before the earliest). The chart at the bottom shows the dates side by side. ▾ or Esc goes back.<br>
+The Compare card shows the last two dates of the list.
+</div>
+
+<script>
+const C=["#5fbf9a","#f0d264","#f2a33a","#e5534b"], NET="#17414d", M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const W={202605:4156000,202606:4512000,202607:4612000,202608:4429000,202609:2663000,202610:3120000,202611:3496000};
+const fmt=n=>n.toLocaleString("nb-NO").replace(/ /g," ");
+const ages=w=>[w*.55,w*.2,w*.15,w*.1];
+let dates=["2026-09-30","2026-10-31"];
+const key=s=>Number(s.slice(0,4))*100+Number(s.slice(5,7));
+const val=s=>W[key(s)]??null;
+const dmy=s=>s.slice(8,10)+"."+s.slice(5,7)+"."+s.slice(2,4);
+const mday=s=>M[Number(s.slice(5,7))-1]+" "+s.slice(8,10);
+function bar(w,prev){return `<div class="bar${prev?" prev":""}"><span style="flex:${w*.015};background:${NET}"></span><span style="width:2px"></span>${ages(w).map((v,i)=>`<span style="flex:${v};background:${C[i]}"></span>`).join("")}</div>`;}
+function delta(d){return d===null?"":`<span class="d ${d>0?"up":"dn"}">${d>0?"▲":"▼"} ${fmt(Math.abs(d))}</span>`;}
+function card(){
+  const s=[...dates].sort(), a=s[s.length-2], b=s[s.length-1], va=val(a), vb=val(b);
+  document.getElementById("cmp").innerHTML=`<div class="m">${mday(a)} → ${mday(b)}</div>
+  <div class="lab">Total WIP <span class="dl">${dmy(a)}</span> → <span class="dl">${dmy(b)}</span>${s.length>2?` <span class="muted">+${s.length-2}</span>`:""}</div>
+  <div class="amt">${vb!==null?fmt(vb):"–"} ${delta(va!==null&&vb!==null?vb-va:null)}</div>
+  <div class="bars"><span class="bl">${mday(b)}</span>${bar(vb)}<span class="bl">${mday(a)}</span>${bar(va,true)}</div>
+  <div class="cm">From ${va!==null?fmt(va):"–"} (${a.split("-").reverse().join(".")})</div>`;
+}
+function track(){
+  const ms=[202609,202610,202611];
+  document.getElementById("track").innerHTML=ms.map((m,i)=>`<div class="it ${i===2?"latest":""}"><span class="dot"></span><div class="m">${M[m%100-1]} 2026${i===2?'<span class="tag">Latest</span><button class="btn">▴</button>':""}</div>
+  <div class="lab">Total WIP ${new Date(2026,m%100,0).getDate()}.${String(m%100).padStart(2,"0")}</div><div class="amt">${fmt(W[m])} ${delta(W[m]-W[m-1])}</div>
+  <div class="bars"><span class="bl">${M[m%100-1]}</span>${bar(W[m])}<span class="bl">${M[m%100-2]}</span>${bar(W[m-1],true)}</div><div class="cm"><i>No comment submitted</i></div></div>`).join("");
+}
+function list(){
+  const s=[...dates].sort().reverse();
+  let h=`<div class="hd">Date</div><div class="hd num">Total WIP</div><div class="hd num">Change</div><div class="hd">Age split</div><div class="hd"></div>`;
+  s.forEach((d,i)=>{const v=val(d), p=s[i+1]?val(s[i+1]):null;
+    h+=`<div><input type="date" value="${d}" onchange="setDate('${d}',this.value)"></div><div class="num">${v!==null?fmt(v):"–"}</div><div class="num">${delta(v!==null&&p!==null?v-p:null)}</div><div>${v!==null?bar(v):""}</div><div><button class="btn x" title="Remove the date" onclick="rm('${d}')">✕</button></div>`;});
+  document.getElementById("g").innerHTML=h;
+  const asc=[...dates].sort(), max=Math.max(...asc.map(d=>val(d)||0));
+  document.getElementById("chart").innerHTML=asc.map(d=>{const v=val(d)||0;return `<div class="col">${ages(v).map((x,i)=>`<span style="height:${x/max*100}px;background:${C[i]}"></span>`).join("")}</div>`}).join("");
+  document.getElementById("cl").innerHTML=asc.map(d=>`<span>${dmy(d).slice(0,5)}</span>`).join("");
+}
+function draw(){card();track();list();}
+function ov(o){document.getElementById("ov").classList.toggle("open",o);}
+function setDate(o,n){if(!n)return;dates=dates.map(d=>d===o?n:d);draw();}
+function rm(d){if(dates.length<=2)return;dates=dates.filter(x=>x!==d);draw();}
+function addDate(){const e=[...dates].sort()[0];const y=Number(e.slice(0,4)),m=Number(e.slice(5,7))-1;const nd=new Date(y,m,0);dates.push(nd.getFullYear()+"-"+String(nd.getMonth()+1).padStart(2,"0")+"-"+String(nd.getDate()).padStart(2,"0"));draw();}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")ov(false)});
+draw();
+</script>
+</body></html>

@@ -179,7 +179,11 @@ export class Visual implements IVisual {
     private historyAutoDone = false;
     /** Compare card next to Latest (v1.18): shown, and the two dates (YYYY-MM-DD; null = the default). */
     private compareOn = true;
-    private compareDates: { from: string; to: string } | null = null;
+    private compareDates: string[] | null = null;
+    /** The Compare box and its date list (v1.19). */
+    private readonly compareEl: HTMLElement;
+    private compareListOpen = false;
+    private compareCtx: { customer: string; who: string; latest: number; label: string } | null = null;
     private snapshotHeader = "";
 
     constructor(options: VisualConstructorOptions) {
@@ -261,10 +265,17 @@ export class Visual implements IVisual {
             onDrill: id => this.toggleDrill(id)
         });
 
+        // Compare (its own box, left) and Comment history side by side (v1.19)
+        const historyWrap = document.createElement("div");
+        historyWrap.className = "at-history-wrap";
+        this.compareEl = document.createElement("div");
+        this.compareEl.className = "at-history at-compare";
+        this.compareEl.style.display = "none";
         this.historyEl = document.createElement("div");
         this.historyEl.className = "at-history";
         this.historyEl.style.display = "none";
-        root.appendChild(this.historyEl);
+        historyWrap.append(this.compareEl, this.historyEl);
+        root.appendChild(historyWrap);
         this.yearEl = document.createElement("div");
         this.yearEl.className = "at-year";
         this.yearEl.style.display = "none";
@@ -277,6 +288,10 @@ export class Visual implements IVisual {
         // Esc closes the year list
         document.addEventListener("keydown", e => {
             if (e.key !== "Escape") return;
+            if (this.compareListOpen) {
+                this.compareListOpen = false;
+                this.renderYear();
+            }
             if (this.yearOpen) {
                 this.yearOpen = false;
                 this.renderYear();
@@ -1099,6 +1114,8 @@ export class Visual implements IVisual {
     /** Draws the timeline for the selected row from the current data (so it follows a save + refresh). */
     private renderTimeline(): void {
         const el = this.historyEl;
+        this.compareEl.style.display = "none";
+        this.compareEl.replaceChildren();
         const row = this.historyId !== null ? this.historyRows.get(this.historyId) : undefined;
         if (!row && this.historyId !== null) {
             this.historyId = null;
@@ -1199,7 +1216,6 @@ export class Visual implements IVisual {
         for (const item of groupOlder(entries, recent)) {
             if (item.kind === "month") {
                 track.appendChild(this.historyItem(item.entry, label, prevOf(item.entry.month)));
-                if (item.entry.latest && span) track.appendChild(this.compareItem(row.customer, item.entry.month, label));
                 continue;
             }
             const open = this.openQuarters.has(item.key);
@@ -1208,6 +1224,8 @@ export class Visual implements IVisual {
             track.appendChild(q);
             if (open) for (const e of item.entries) track.appendChild(this.historyItem(e, label, prevOf(e.month)));
         }
+        const latestEntry = entries.find(e => e.latest);
+        if (span && latestEntry) this.renderCompare(row.customer, row.label, latestEntry.month, label);
         el.appendChild(track);
         // Newest is on the right: show it first when the line is wider than the visual.
         // Until the user scrolls, the line stays at the right end also when the panel
@@ -1525,6 +1543,10 @@ export class Visual implements IVisual {
      * left of zero) and the comment; the legend top right and a column chart at the bottom.
      */
     private renderYear(): void {
+        if (this.compareListOpen) {
+            this.renderCompareList();
+            return;
+        }
         const el = this.yearEl;
         const data = this.yearData;
         if (!this.yearOpen || !data) {
@@ -1648,93 +1670,243 @@ export class Visual implements IVisual {
     }
 
     /** An earlier version under its month in the year list: when, comment and who (no amount or age split). */
+    /** The compared dates (YYYY-MM-DD, oldest first); default the last day of the two months before the latest. */
+    private compareList(latest: number): string[] {
+        const endOf = (m: number) => isoDate(new Date(Math.floor(m / 100), m % 100, 0));
+        const fallback = [endOf(addMonths(latest, -2)), endOf(addMonths(latest, -1))];
+        const list = Array.from(new Set(this.compareDates ?? fallback)).sort();
+        // Always two dates at least (two picks of the same date fall back to the default)
+        return list.length >= 2 ? list : fallback;
+    }
+
+    /** A date's values: the report has one value per month, so a date gives its month's values. */
+    private compareEntry(customer: string, iso: string): HistoryEntry {
+        const d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+        const m = monthKey(d);
+        const v = (this.monthly.get(customer) ?? new Map<number, MonthValue>()).get(m);
+        return { month: m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: d,
+            details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true };
+    }
+
     /**
-     * The Compare card next to Latest (v1.18): Total WIP and the age split at two dates the user picks,
-     * laid out line for line like a month card. The report has one value per month, so a date gives its month's values.
-     * Default: the last day of the two months before the latest month.
+     * The Compare box (v1.19): its own box left of Comment history. The card is laid out line for line
+     * like a month card: the two newest compared dates, Total WIP, the change and the age split of both.
+     * ▴ opens the list of every compared date (more can be added there); ✕ hides the card.
      */
-    private compareItem(customer: string, latest: number, label: string): HTMLLIElement {
-        const li = document.createElement("li");
+    private renderCompare(customer: string, who: string, latest: number, label: string): void {
+        const el = this.compareEl;
+        this.compareCtx = { customer, who, latest, label };
+        el.replaceChildren();
+        el.style.display = "";
+        el.classList.toggle("off", !this.compareOn);
         if (!this.compareOn) {
-            li.className = "compare off";
             const add = document.createElement("button");
             add.type = "button";
             add.className = "at-cmp-add";
             add.textContent = "+ Compare";
-            add.title = "Compare two dates";
-            add.addEventListener("click", ev => {
-                ev.stopPropagation();
+            add.title = "Compare dates";
+            add.addEventListener("click", () => {
                 this.compareOn = true;
                 this.renderHistory();
             });
-            li.appendChild(add);
-            return li;
+            el.appendChild(add);
+            return;
         }
-        const endOf = (m: number) => isoDate(new Date(Math.floor(m / 100), m % 100, 0));
-        const dates = this.compareDates ?? { from: endOf(addMonths(latest, -2)), to: endOf(addMonths(latest, -1)) };
-        const values = this.monthly.get(customer) ?? new Map<number, MonthValue>();
-        const at = (iso: string): HistoryEntry => {
-            const d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
-            const m = monthKey(d);
-            const v = values.get(m);
-            return { month: m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: d,
-                details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true };
-        };
-        const a = at(dates.from), b = at(dates.to);
+        const head = document.createElement("div");
+        head.className = "at-history-head";
+        const title = document.createElement("strong");
+        title.textContent = "Compare";
+        const up = document.createElement("button");
+        up.type = "button";
+        up.className = "at-year-btn";
+        up.textContent = "\u25B4";
+        up.title = "Show the compared dates";
+        up.setAttribute("aria-label", up.title);
+        up.addEventListener("click", () => {
+            this.yearOpen = false;
+            this.compareListOpen = true;
+            this.renderYear();
+        });
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "at-diag-close";
+        close.textContent = "\u2715";
+        close.title = "Remove the comparison";
+        close.setAttribute("aria-label", close.title);
+        close.addEventListener("click", () => {
+            this.compareOn = false;
+            this.renderHistory();
+        });
+        head.append(title, up, close);
+        el.appendChild(head);
+
+        const dates = this.compareList(latest);
+        const a = this.compareEntry(customer, dates[dates.length - 2]), b = this.compareEntry(customer, dates[dates.length - 1]);
         if (a.amount !== null && b.amount !== null) b.delta = b.amount - a.amount;
         const card = this.historyItem(b, label, a);
         card.className = "compare";
         const dayMonth = (d: Date) => `${MONTH_NAMES[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
-        // Line 1: "Compare ✕"
-        const head = card.querySelector(".at-history-month");
-        head.replaceChildren(document.createTextNode("Compare"));
-        const x = document.createElement("button");
-        x.type = "button";
-        x.className = "at-cmp-x";
-        x.textContent = "\u2715";
-        x.title = "Remove the comparison";
-        x.setAttribute("aria-label", x.title);
-        x.addEventListener("click", ev => {
-            ev.stopPropagation();
-            this.compareOn = false;
-            this.renderHistory();
-        });
-        head.appendChild(x);
-        // Line 2: "Total WIP 31.10.26 → 30.11.26", each date opens a date picker
-        const pick = (key: "from" | "to") => {
-            const l = document.createElement("label");
-            l.className = "at-cmp-date";
-            const v = dates[key];
-            l.textContent = `${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(2, 4)}`;
-            l.title = key === "from" ? "Pick the first date" : "Pick the second date";
-            const input = document.createElement("input");
-            input.type = "date";
-            input.value = v;
-            input.setAttribute("aria-label", l.title);
-            input.addEventListener("click", ev => {
-                ev.stopPropagation();
-                try { (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not allowed here */ }
-            });
-            input.addEventListener("change", () => {
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(input.value)) return;
-                this.compareDates = { ...dates, [key]: input.value };
-                this.renderHistory();
-            });
-            l.appendChild(input);
-            return l;
-        };
+        const dmy = (d: Date) => isoDate(d).split("-").reverse().join(".");
+        // Line 1: "Sep 30 → Oct 31" (+2 when more dates are compared)
+        const line1 = card.querySelector(".at-history-month");
+        line1.replaceChildren(document.createTextNode(`${dayMonth(a.snapshotDate)} \u2192 ${dayMonth(b.snapshotDate)}`));
+        if (dates.length > 2) {
+            const more = document.createElement("span");
+            more.className = "at-history-tag";
+            more.textContent = `+${dates.length - 2}`;
+            more.title = "More dates – \u25B4 shows them all";
+            line1.appendChild(more);
+        }
+        // Line 2: "Total WIP 30.09.26 → 31.10.26", each date opens a date picker
         const as = card.querySelector(".at-hc-label");
-        as.replaceChildren(document.createTextNode(`${label || "Amount"} `), pick("from"), document.createTextNode(" \u2192 "), pick("to"));
+        as.replaceChildren(document.createTextNode(`${label || "Amount"} `),
+            this.datePick(dates[dates.length - 2], dates, true), document.createTextNode(" \u2192 "), this.datePick(dates[dates.length - 1], dates, true));
         const delta = card.querySelector<HTMLElement>(".at-hc-delta");
-        if (delta) delta.title = delta.title.replace(/^Change from [^(]*/, `Change from ${dates.from.split("-").reverse().join(".")} `);
-        // Bars: labelled with the dates ("Nov 30", "Oct 31")
+        if (delta) delta.title = delta.title.replace(/^Change from [^(]*/, `Change from ${dmy(a.snapshotDate)} `);
         const labels = card.querySelectorAll<HTMLElement>(".at-bars-month");
         if (labels[0]) labels[0].textContent = dayMonth(b.snapshotDate);
         if (labels[1]) labels[1].textContent = dayMonth(a.snapshotDate);
-        // Last line: the first date's amount
         const text = card.querySelector(".at-history-text");
-        if (text) text.textContent = `From ${a.amount !== null ? this.format.format(a.amount, "#,0") : "–"} (${dates.from.split("-").reverse().join(".")})`;
-        return card;
+        if (text) text.textContent = `From ${a.amount !== null ? this.format.format(a.amount, "#,0") : "\u2013"} (${dmy(a.snapshotDate)})`;
+        const track = document.createElement("ol");
+        track.className = "at-history-track at-cmp-track";
+        track.appendChild(card);
+        el.appendChild(track);
+    }
+
+    /** A compared date: short text ("30.09.26") or a date field; changing it replaces that date in the list. */
+    private datePick(value: string, dates: string[], short: boolean): HTMLElement {
+        const input = document.createElement("input");
+        input.type = "date";
+        input.value = value;
+        input.setAttribute("aria-label", "Compared date");
+        input.addEventListener("click", ev => {
+            ev.stopPropagation();
+            try { (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.(); } catch { /* not allowed here */ }
+        });
+        input.addEventListener("change", () => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(input.value)) return;
+            this.compareDates = dates.map(d => d === value ? input.value : d);
+            this.renderHistory();
+        });
+        if (!short) {
+            input.className = "at-cmp-input";
+            return input;
+        }
+        const l = document.createElement("label");
+        l.className = "at-cmp-date";
+        l.textContent = `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(2, 4)}`;
+        l.title = "Pick a date";
+        l.appendChild(input);
+        return l;
+    }
+
+    /** ▴ on Compare: every compared date over the whole visual, like the 14-month list; dates can be added and removed. */
+    private renderCompareList(): void {
+        const el = this.yearEl;
+        const ctx = this.compareCtx;
+        if (!ctx) {
+            this.compareListOpen = false;
+            el.style.display = "none";
+            return;
+        }
+        this.tipEl.style.display = "none";
+        el.replaceChildren();
+        el.style.display = "";
+        const dates = this.compareList(ctx.latest);
+        const entries = dates.map(d => this.compareEntry(ctx.customer, d));
+        entries.forEach((e, i) => {
+            const p = entries[i - 1];
+            if (p && p.amount !== null && e.amount !== null) e.delta = e.amount - p.amount;
+        });
+        const head = document.createElement("div");
+        head.className = "at-year-head";
+        const title = document.createElement("strong");
+        title.textContent = "Compare dates";
+        const who = document.createElement("span");
+        who.className = "at-history-row";
+        who.textContent = ctx.who;
+        const down = document.createElement("button");
+        down.type = "button";
+        down.className = "at-year-btn open";
+        down.textContent = "\u25BE";
+        down.title = "Back to the table (Esc)";
+        down.setAttribute("aria-label", down.title);
+        down.addEventListener("click", () => {
+            this.compareListOpen = false;
+            this.renderYear();
+        });
+        head.append(title, who);
+        const legend = this.ageLegend(entries.find(e => e.details.length)?.details ?? [], ctx.label);
+        if (legend) head.appendChild(legend);
+        head.appendChild(down);
+        el.appendChild(head);
+
+        const n = this.barSegmentCount();
+        const negMax = Math.max(0, ...entries.map(e => -Math.min(Visual.netValue(e.details) ?? 0, 0)));
+        const posMax = Math.max(1, ...entries.map(e => Visual.bucketSum(e.details, n) || Math.max(e.amount ?? 0, 0)));
+        const grid = document.createElement("div");
+        grid.className = "at-year-grid at-cmp-grid";
+        for (const t of ["Date", ctx.label || "Amount", "Change", "Age split", ""]) {
+            const c = document.createElement("div");
+            c.className = "at-year-hd";
+            c.textContent = t;
+            grid.appendChild(c);
+        }
+        [...entries].reverse().forEach((e, k) => {
+            const iso = dates[dates.length - 1 - k];
+            const cell = (extra: string) => {
+                const c = document.createElement("div");
+                c.className = "at-year-cell " + extra;
+                grid.appendChild(c);
+                return c;
+            };
+            cell("mon").appendChild(this.datePick(iso, dates, false));
+            cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "\u2013";
+            const chg = cell("chg");
+            if (e.delta && e.amount !== null) {
+                const before = e.amount - e.delta;
+                const chip = document.createElement("span");
+                chip.className = "at-hc-delta " + (e.delta > 0 ? "up" : "down");
+                chip.textContent = `${e.delta > 0 ? "\u25B2" : "\u25BC"} ${this.format.format(Math.abs(e.delta), "#,0")}`;
+                if (before !== 0) chip.title = this.percent(e.delta / Math.abs(before));
+                chg.appendChild(chip);
+            }
+            const bar = this.scaledAgeBar(e.details, e.amount, negMax, posMax, ctx.label);
+            const barCell = cell("bar");
+            if (bar) barCell.appendChild(bar);
+            const rm = cell("com");
+            if (dates.length > 2) {
+                const x = document.createElement("button");
+                x.type = "button";
+                x.className = "at-diag-close";
+                x.textContent = "\u2715";
+                x.title = "Remove the date";
+                x.setAttribute("aria-label", x.title);
+                x.addEventListener("click", () => {
+                    this.compareDates = dates.filter(d => d !== iso);
+                    this.renderHistory();
+                });
+                rm.appendChild(x);
+            }
+        });
+        el.appendChild(grid);
+        // + Add date: the last day of the month before the oldest date
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "at-cmp-add";
+        add.textContent = "+ Add date";
+        add.addEventListener("click", () => {
+            const first = dates[0];
+            const d = new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 0);
+            this.compareDates = [isoDate(d), ...dates];
+            this.renderHistory();
+        });
+        el.appendChild(add);
+        const chart = document.createElement("div");
+        chart.className = "at-year-chart";
+        el.appendChild(chart);
+        this.drawYearChart(chart, entries, entries[entries.length - 1].month);
     }
 
     private revisionRow(grid: HTMLElement, r: Revision, month: number): void {
