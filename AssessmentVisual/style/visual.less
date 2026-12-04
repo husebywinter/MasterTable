@@ -172,7 +172,13 @@ table.at-table {
     thead th { vertical-align: bottom; }
     // Long headers wrap over two lines (the values below stay on one line)
     // v1.24: never more than three lines (wide enough for "Gross WIP" on one line; the rest is cut)
-    .h-label { display: inline-block; max-width: 9em; min-width: 5.5em; white-space: normal; line-height: 1.2; max-height: 3.6em; overflow: hidden; vertical-align: bottom; }
+    .h-label { display: inline-block; max-width: 9em; white-space: normal; line-height: 1.2; max-height: 3.6em; overflow: hidden; vertical-align: bottom; }
+    .h-num .h-label { min-width: 5.5em; }
+    // v1.25: Month narrow; the customer columns can be dragged wider (handle on the right edge of the header)
+    .h-month, .c-month { padding-left: 4px; padding-right: 4px; }
+    .h-text { position: relative; }
+    .h-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3;
+        &:hover { background: linear-gradient(to right, transparent 3px, @sel 3px, @sel 4px, transparent 4px); } }
     .h-text .h-label { max-width: 14em; }
     .h-comment .h-label { max-width: none; }
     .h-detail, .c-detail { background: #faf9f8; }
@@ -181,7 +187,7 @@ table.at-table {
     .h-category { min-width: 150px; border-left: 1px solid @head-border; }
     .h-comment { width: 100%; min-width: 220px; }
 
-    .c-text { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+    .c-text { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
     .c-num { text-align: right; }
     .c-category { border-left: 1px solid @head-border; padding: 1px 4px; }
     .c-comment { padding: 1px 4px; }
@@ -418,6 +424,15 @@ table.at-table {
     &.total { font-weight: 600; }
 }
 .at-bar-tip-line { border-top: 1px solid @border; margin: 3px 0; }
+.at-bar-tip-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+// v1.26: this month, the month before and the change in columns
+.at-bar-tip.cmp {
+    .at-bar-tip-row { display: grid; grid-template-columns: minmax(120px, auto) 72px 72px 72px; gap: 0 4px; }
+    .v { margin-left: 0; padding-left: 0; text-align: right; }
+    .v.prev { font-weight: 400; color: @muted; }
+    .v.chg { font-weight: 400; color: @muted; &.up { color: #b35c00; } &.down { color: #107c10; } }
+    .head { color: @muted; border-bottom: 1px solid @border; margin-bottom: 2px; padding-bottom: 2px; .v { font-weight: 600; } }
+}
 .at-swatch { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
 .at-bar-tip-row .at-swatch { margin-right: 0; }
 .at-rev-num { text-align: right; }
@@ -479,7 +494,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     position: absolute; inset: 0; z-index: 10; background: #fff; overflow: auto;
     padding: 8px 12px 10px; box-sizing: border-box; font-size: 12px;
 }
-.at-year-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; position: sticky; top: -8px; background: #fff; padding: 4px 0; z-index: 1; }
+.at-year-head { display: flex; flex-wrap: wrap; row-gap: 4px; align-items: baseline; gap: 8px; margin-bottom: 6px; position: sticky; top: -8px; background: #fff; padding: 4px 0; z-index: 1; }
 .at-year-grid {
     display: grid; grid-template-columns: 74px 96px 100px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
     column-gap: 14px; align-items: center;
@@ -523,6 +538,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .assessment-visual .at-rev-btn { font-size: 12px; font-weight: 400; padding: 0 4px; }
 .at-year-head .at-year-legend { margin: 0 0 0 auto; justify-content: flex-end; }
 .at-year-head .at-year-legend + .at-year-btn.open { margin-left: 10px; }
+.at-year-head .at-parts + .at-year-btn.open { margin-left: 10px; }
+.at-year-head .at-year-legend + .at-parts { margin-left: 0; }
 .at-year-legend .at-swatch.dot { width: 8px; height: 8px; border-radius: 50%; }
 .at-bar-fill span.net { margin-right: 2px; }
 .at-year-track.scaled { display: flex; align-items: center; }
@@ -617,7 +634,29 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 
 // v1.20: the compared numbers side by side
 // v1.20.3: the table starts under the Age split column of the date rows (130 + 96 + 100 px + 3 gaps of 14 px)
-.at-cmp-table-wrap { margin-top: 14px; margin-left: 368px; overflow-x: auto; }
+.at-cmp-table-wrap { margin-top: 14px; display: flex; overflow-x: auto; }
+.at-cmp-table-pad { flex: 0 1 auto; min-width: 0; }
+// v1.26: Comment history's table: full width, Month and Total WIP as wide as the list's columns (74 + 96 px, 14 px gaps)
+.at-cmp-table-wrap.full {
+    .at-cmp-table { flex: 1 1 auto; table-layout: fixed; width: 100%; min-width: 640px; }
+    col.c-first { width: 88px; }
+    col.c-main { width: 102px; }
+    // Without the list above; with it, the width is set so Comment lines up with the list's Comment
+    col.c-com { width: 26%; }
+    th:first-child, td:first-child { padding-left: 0; }
+    th, td { white-space: normal; padding-left: 6px; padding-right: 6px; }
+    th .h-label { max-width: none; max-height: 3.6em; overflow: hidden; }
+    td.num { white-space: nowrap; }
+    th.com, td.com { text-align: left; overflow-wrap: anywhere; }
+    td.com.none { color: @muted; font-style: italic; }
+}
+.at-cmp-table { flex: none; }
+// v1.25: Categories / Table / History, and "‹ All months" in a month's versions
+.at-parts { display: flex; gap: 10px; margin-left: auto; padding-left: 14px; font-size: 11px; color: @muted; font-weight: 400;
+    label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
+    input { margin: 0; } }
+.at-back { font: inherit; font-size: 12px; border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel; cursor: pointer; padding: 1px 8px; white-space: nowrap;
+    &:hover { background: #eef4fb; border-color: @sel; } }
 .at-cmp-table {
     border-collapse: collapse; font-variant-numeric: tabular-nums;
     th { font-weight: 400; color: @muted; font-size: 11px; padding: 4px 10px; border-bottom: 1px solid @head-border; text-align: left; white-space: nowrap; }

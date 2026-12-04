@@ -14,6 +14,8 @@ export interface Column {
     detail?: boolean;
     /** A key or info column (the customer); left blank on the later rows of the month view. */
     label?: boolean;
+    /** The Month column (v1.25: narrow). */
+    month?: boolean;
 }
 
 export interface TableOptions {
@@ -68,6 +70,10 @@ export class TableView {
     private readonly thead: HTMLTableSectionElement;
     private readonly tbody: HTMLTableSectionElement;
     private readonly footer: HTMLElement;
+    /** v1.25: widths of the customer columns dragged by the user (column index -> px); kept until the visual reloads. */
+    private readonly widths = new Map<number, number>();
+    /** Swallows the click that ends a drag, so it does not sort. */
+    private dragged = false;
 
     private model: AssessmentModel | null = null;
     private opts: TableOptions | null = null;
@@ -171,6 +177,50 @@ export class TableView {
 
     // ── Rendering ───────────────────────────────────────────────────────────
 
+    /** v1.25: a handle on the right edge of a customer column; drag to widen it (for a screenshot), double-click to reset. */
+    private addResizer(th: HTMLTableCellElement, col: number): void {
+        const w = this.widths.get(col);
+        if (w) TableView.setWidth(th, w);
+        const grip = document.createElement("span");
+        grip.className = "h-resize";
+        grip.title = "Drag to widen the column (double-click: back to normal)";
+        grip.addEventListener("click", ev => ev.stopPropagation());
+        grip.addEventListener("dblclick", ev => {
+            ev.stopPropagation();
+            this.widths.delete(col);
+            this.renderHead();
+            this.renderBody();
+        });
+        grip.addEventListener("mousedown", ev => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const x0 = ev.clientX, w0 = th.getBoundingClientRect().width;
+            const at = th.cellIndex;
+            const move = (m: MouseEvent) => {
+                const nw = Math.max(40, Math.round(w0 + m.clientX - x0));
+                this.widths.set(col, nw);
+                TableView.setWidth(th, nw);
+                this.tbody.querySelectorAll("tr").forEach(tr => {
+                    const td = (tr as HTMLTableRowElement).cells[at];
+                    if (td) TableView.setWidth(td, nw);
+                });
+            };
+            const up = () => {
+                document.removeEventListener("mousemove", move);
+                document.removeEventListener("mouseup", up);
+                this.dragged = true;
+                setTimeout(() => { this.dragged = false; }, 0);
+            };
+            document.addEventListener("mousemove", move);
+            document.addEventListener("mouseup", up);
+        });
+        th.appendChild(grip);
+    }
+
+    private static setWidth(el: HTMLElement, w: number): void {
+        el.style.width = el.style.minWidth = el.style.maxWidth = `${w}px`;
+    }
+
     private renderHead(): void {
         const opts = this.opts;
         this.thead.replaceChildren();
@@ -185,7 +235,12 @@ export class TableView {
             th.appendChild(label);
             th.title = "Sort";
             if (this.sort?.col === key) th.classList.add(this.sort.dir === 1 ? "sort-asc" : "sort-desc");
+            if (typeof key === "number" && opts.columns[key]?.label && !opts.columns[key]?.numeric) this.addResizer(th, key);
             th.addEventListener("click", () => {
+                if (this.dragged) {
+                    this.dragged = false;
+                    return;
+                }
                 // Numbers: highest first on the first click; text: A-Z first; the third click clears
                 this.sort = this.sort?.col !== key ? { col: key, dir: first }
                     : this.sort.dir === first ? { col: key, dir: first === 1 ? -1 : 1 } : null;
@@ -195,7 +250,7 @@ export class TableView {
             });
             tr.appendChild(th);
         };
-        const column = (c: Column, i: number) => add(c.header, i, (c.numeric ? "h-num" : "h-text") + (c.detail ? " h-detail" : ""), c.numeric ? -1 : 1);
+        const column = (c: Column, i: number) => add(c.header, i, (c.numeric ? "h-num" : "h-text") + (c.detail ? " h-detail" : "") + (c.month ? " h-month" : ""), c.numeric ? -1 : 1);
         opts.columns.forEach((c, i) => { if (!c.hidden && !c.after) column(c, i); });
         if (opts.showCategory) add(opts.categoryHeader || "Category", "category", "h-category");
         add(opts.commentHeader || "Comment", "comment", "h-comment");
@@ -264,9 +319,11 @@ export class TableView {
             const c = opts.columns[i];
             const td = tr.insertCell();
             td.className = (c?.numeric ? "c-num" : "c-text") + (c?.detail ? " c-detail" : "") + (c?.after ? " c-after" : "")
-                + (c?.label ? " c-label" : "");
+                + (c?.label ? " c-label" : "") + (c?.month ? " c-month" : "");
             td.textContent = r.cells[i];
             td.title = r.cells[i];
+            const w = this.widths.get(i);
+            if (w) TableView.setWidth(td, w);
             if (arrow) {
                 arrow = false;
                 const up = opts.drill === "up";
