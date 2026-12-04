@@ -1895,18 +1895,21 @@ export class Visual implements IVisual {
             cell("mon").textContent = longMonth(e.month);
             const texts = textsOf(e.month);
             if (focus === e.month) {
-                // The month as it is now: its text, or "No comment submitted" when it was cleared
-                cell("when");   // v1.40: no "Now"
+                // v1.35: what happened, newest first: Submitted, Edited, Removed.
+                // v1.41: the newest action on the month's own row (no blank row above the log)
+                const events = Visual.commentEvents(texts);
+                if (events.length) {
+                    this.eventRow(grid, events[0], true);
+                    events.slice(1).forEach(ev => this.eventRow(grid, ev));
+                    return;
+                }
+                cell("when");
                 cell("act");
-                const com = cell("com");
-                const cur = e.removed ? null : texts[0];
-                const now = document.createElement("div");
-                now.className = "at-year-text" + (cur ? "" : " none");
-                now.textContent = cur ? cur.text : "No comment submitted";
-                com.appendChild(now);
+                const none = document.createElement("div");
+                none.className = "at-year-text none";
+                none.textContent = "No comment submitted";
+                cell("com").appendChild(none);
                 cell("who");
-                // v1.35: then what happened, newest first: Submitted, Edited, Removed
-                Visual.commentEvents(texts).forEach(ev => this.eventRow(grid, ev));
                 return;
             }
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "–";
@@ -2652,14 +2655,14 @@ export class Visual implements IVisual {
     }
 
     /** v1.35: one action in a month's versions: when, what, the comment after it (struck through when removed) and who. */
-    private eventRow(grid: HTMLElement, ev: CommentEvent): void {
+    private eventRow(grid: HTMLElement, ev: CommentEvent, onMonthRow = false): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
-            c.className = `at-year-cell rev ${extra}`;
+            c.className = `at-year-cell ${onMonthRow ? "top" : "rev"} ${extra}`;
             grid.appendChild(c);
             return c;
         };
-        cell("mon");
+        if (!onMonthRow) cell("mon");
         const when = cell("when");
         if (ev.at) {
             when.textContent = shortDateTime(ev.at);
