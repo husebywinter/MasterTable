@@ -39,6 +39,10 @@
     font: inherit; color: @text; background: #fff; border: 1px solid @head-border; border-radius: 3px; padding: 2px 4px; cursor: pointer;
     &:disabled { color: #a19f9d; cursor: default; }
 }
+// v1.29: the Comment history button next to All / Selected
+.at-toggle { font: inherit; font-size: 12px; border: 1px solid @head-border; border-radius: 3px; background: #fff; color: @muted; padding: 2px 10px; cursor: pointer;
+    &:hover { border-color: @sel; }
+    &.on { background: @sel; border-color: @sel; color: #fff; } }
 .at-seg {
     display: inline-flex; border: 1px solid @head-border; border-radius: 3px; overflow: hidden;
     button { font: inherit; border: 0; background: #fff; color: @muted; padding: 2px 10px; cursor: pointer; }
@@ -176,7 +180,6 @@ table.at-table {
     .h-num .h-label { min-width: 5.5em; }
     // v1.25: Month narrow; the customer columns can be dragged wider (handle on the right edge of the header)
     .h-month, .c-month { padding-left: 4px; padding-right: 4px; }
-    .h-text { position: relative; }
     .h-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3;
         &:hover { background: linear-gradient(to right, transparent 3px, @sel 3px, @sel 4px, transparent 4px); } }
     .h-text .h-label { max-width: 14em; }
@@ -514,6 +517,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-text { line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .at-year-cell.rep .at-year-text { color: @muted; font-style: italic; }
 .at-year-foot { color: @muted; font-size: 10.5px; }
+.at-year-cell.by { color: @muted; font-size: 11px; }
+.at-cmp-table td.com.by { color: @muted; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .at-year-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: @muted; font-size: 11px;
     span { display: inline-flex; align-items: center; gap: 4px; } }
 
@@ -540,7 +545,6 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-head .at-year-legend { margin: 0 0 0 auto; justify-content: flex-end; }
 .at-year-head .at-year-legend + .at-year-btn.open { margin-left: 10px; }
 .at-year-head .at-parts + .at-year-btn.open { margin-left: 10px; }
-.at-year-head .at-year-legend + .at-parts { margin-left: 0; }
 .at-year-legend .at-swatch.dot { width: 8px; height: 8px; border-radius: 50%; }
 .at-bar-fill span.net { margin-right: 2px; }
 .at-year-track.scaled { display: flex; align-items: center; }
@@ -561,6 +565,10 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-head > strong { white-space: nowrap; }
 .at-year-head > .at-history-row { white-space: nowrap; flex: none; }
 .at-year-head .at-year-legend { flex: 1 1 auto; flex-wrap: wrap; row-gap: 2px; }
+// v1.29: back arrow (square) on its own line above the title; checkboxes and gear at the far right; the legend on the line under them
+.at-head-break { flex-basis: 100%; height: 0; }
+.at-year-head > .at-parts { margin-left: auto; }
+.at-year-head .at-year-legend { order: 10; flex: 1 1 100%; margin: 0; justify-content: flex-end; }
 .at-history-head .at-year-legend { margin: 0 8px 0 auto; justify-content: flex-end; flex-wrap: wrap; row-gap: 2px; font-size: 10.5px; }
 .at-history-head .at-year-legend + .at-history-arrows { margin-left: 0; }
 .at-history-head > strong { white-space: nowrap; }
@@ -656,6 +664,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     th.com, td.com { text-align: left; overflow-wrap: anywhere; }
     td.com.none { color: @muted; font-style: italic; }
 }
+.at-cmp-table-wrap.aligned { display: block; .at-cmp-table { min-width: 520px; } }
 .at-cmp-table { flex: none; }
 // v1.25: Categories / Table / History, and "‹ All months" in a month's versions
 .at-parts { display: flex; gap: 10px; margin-left: auto; padding-left: 14px; font-size: 11px; color: @muted; font-weight: 400;
@@ -703,8 +712,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &.removed { background: #fde7e9; color: @error; } }
 
 // v1.27: back as an arrow at the far left of Comment history and Compare dates; the gear top right
-.at-back-arrow { font: inherit; font-size: 16px; line-height: 1; border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel;
-    cursor: pointer; padding: 1px 7px 3px; align-self: center;
+.at-back-arrow { font: inherit; font-size: 15px; line-height: 1; border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel;
+    cursor: pointer; padding: 0; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; align-self: center;
     &:hover { background: #eef4fb; border-color: @sel; } }
 .at-year-head > .at-history-settings { align-self: center; margin-left: 8px; }
 

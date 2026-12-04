@@ -104,7 +104,12 @@ export class Visual implements IVisual {
     private readonly periodEl: HTMLSelectElement;
     private readonly viewEl: HTMLElement;
     private chosenPeriod: number | null = null;
-    private valueView: "selected" | "all" = "selected";
+    private valueView: "selected" | "all" = "all";
+    /** v1.29: the Comment history button (Compare and Comment history under the table); off at the start. */
+    private showPanels = false;
+    private readonly panelsEl: HTMLButtonElement;
+    /** v1.29: the months with values (the month picker leaves out e.g. Dec 26 before it has numbers). */
+    private filledPeriods: number[] = [];
     /** Role of each visible column, for hiding key and detail columns without reloading the data. */
     private columnRoles: Array<"key" | "info" | "detail" | "after" | "month" | "date" | "other"> = [];
     private readonly statusEl: HTMLElement;
@@ -237,7 +242,8 @@ export class Visual implements IVisual {
         this.viewEl.className = "at-seg";
         this.viewEl.setAttribute("role", "group");
         this.viewEl.setAttribute("aria-label", "Numbers shown");
-        for (const [v, text, tip] of [["selected", "Selected", "Gross WIP, 61-90, 91+, Net On Account and Total WIP"], ["all", "All", "Every number"]] as const) {
+        // v1.29: All first (the default), then Selected
+        for (const [v, text, tip] of [["all", "All", "Every number"], ["selected", "Selected", "Gross WIP, 61-90, 91+, Net On Account and Total WIP"]] as const) {
             const b = document.createElement("button");
             b.type = "button";
             b.dataset.view = v;
@@ -255,7 +261,30 @@ export class Visual implements IVisual {
         this.periodEl.title = "Month shown";
         this.periodEl.setAttribute("aria-label", "Month shown");
         this.periodEl.addEventListener("change", () => this.choosePeriod(Number(this.periodEl.value)));
-        right.append(this.viewEl, this.periodEl);
+        // v1.29: "Comment history" shows Compare and Comment history under the table (for the clicked customer, else the first row)
+        this.panelsEl = document.createElement("button");
+        this.panelsEl.type = "button";
+        this.panelsEl.className = "at-toggle";
+        this.panelsEl.textContent = "Comment history";
+        this.panelsEl.title = "Show Compare and Comment history under the table";
+        this.panelsEl.addEventListener("click", () => {
+            this.showPanels = !this.showPanels;
+            if (this.showPanels && this.historyId === null && this.historyEnabled()) {
+                const first = this.table.visibleRows()[0];
+                if (first) {
+                    this.historyId = first.id;
+                    this.historyCustomer = this.historyRows.get(first.id)?.customer ?? null;
+                    this.table.setSelected(first.id);
+                }
+            }
+            if (!this.showPanels) {
+                this.yearOpen = false;
+                this.compareListOpen = false;
+            }
+            this.applyTopControls();
+            this.renderHistory();
+        });
+        right.append(this.viewEl, this.panelsEl, this.periodEl);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -483,6 +512,13 @@ export class Visual implements IVisual {
                     this.daily.set(k, days);
                 }
             });
+            // v1.29: months without any numbers (e.g. Dec 26 while Nov is the newest with values) are left out of the picker
+            const filled = new Set<number>();
+            this.monthly.forEach(map => map.forEach((v, m) => {
+                if ((v.amount ?? 0) !== 0 || v.details.some(d => (d.value ?? 0) !== 0)) filled.add(m);
+            }));
+            this.filledPeriods = this.periods.filter(m => filled.has(m));
+            this.selectedPeriod = pickPeriod(this.filledPeriods.length ? this.filledPeriods : this.periods, this.chosenPeriod);
             rows = rows.filter((_, i) => months[i] === this.selectedPeriod);
         } else {
             this.periods = [];
@@ -727,7 +763,7 @@ export class Visual implements IVisual {
 
     /** The month picker lists the months in the data, newest first; the Selected / All switch shows when there are buckets to leave out. */
     private applyTopControls(): void {
-        const list = this.periods.slice().sort((a, b) => b - a);
+        const list = (this.filledPeriods.length ? this.filledPeriods : this.periods).slice().sort((a, b) => b - a);
         const key = list.join(",");
         if (this.periodEl.dataset.list !== key) {
             this.periodEl.dataset.list = key;
@@ -742,6 +778,9 @@ export class Visual implements IVisual {
         if (this.selectedPeriod !== null) this.periodEl.value = String(this.selectedPeriod);
         this.periodEl.disabled = this.drillCustomer !== null;
         this.periodEl.title = this.drillCustomer !== null ? "Close the customer's months (▴) to change the month" : "Month shown";
+        this.panelsEl.style.display = this.historyEnabled() ? "" : "none";
+        this.panelsEl.classList.toggle("on", this.showPanels);
+        this.panelsEl.setAttribute("aria-pressed", String(this.showPanels));
         const young = this.columns.some((c, i) => this.columnRoles[i] === "detail" && Visual.isYoungBucket(c.header));
         this.viewEl.style.display = young ? "" : "none";
         this.viewEl.querySelectorAll("button").forEach(b => {
@@ -1256,7 +1295,7 @@ export class Visual implements IVisual {
             this.historyCustomer = null;
             this.table.setSelected(null);
         }
-        if (!this.historyEnabled() || !this.model || this.model.isEmpty) {
+        if (!this.historyEnabled() || !this.model || this.model.isEmpty || !this.showPanels) {
             el.style.display = "none";
             el.replaceChildren();
             return;
@@ -1709,7 +1748,10 @@ export class Visual implements IVisual {
             else this.yearOpen = false;
             this.renderYear();
         });
-        head.append(down, title, who);
+        // v1.29: the back arrow on its own line above the title
+        const br = document.createElement("div");
+        br.className = "at-head-break";
+        head.append(down, br, title, who);
         const n = this.barSegmentCount();
         // v1.22: a month's comment texts (newest first): who submitted each one, and who later changed
         // (Edited) or cleared (Removed) it. A clearing is the end of the text it removed, not a row of its own.
@@ -1745,8 +1787,11 @@ export class Visual implements IVisual {
         const grid = document.createElement("div");
         // v1.22: the open versions get the columns Submitted by and Changed by
         grid.className = focus !== null ? "at-year-grid versions" : "at-year-grid";
-        if (focus !== null) grid.style.gridTemplateColumns = "74px 96px 100px minmax(60px, 1fr) minmax(140px, 1.5fr) minmax(90px, 110px) minmax(110px, 150px)";
-        for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment"].concat(focus !== null ? ["Submitted by", "Changed by"] : [])) {
+        grid.style.gridTemplateColumns = focus !== null
+            ? "74px 96px 100px minmax(60px, 1fr) minmax(140px, 1.5fr) minmax(90px, 110px) minmax(110px, 150px)"
+            : "74px 96px 100px minmax(120px, 1.2fr) minmax(160px, 1.5fr) minmax(110px, 140px)";
+        // v1.29: Submitted by in its own column (and Changed by in a month's versions)
+        for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment", "Submitted by"].concat(focus !== null ? ["Changed by"] : [])) {
             const c = document.createElement("div");
             c.className = "at-year-hd";
             c.textContent = t;
@@ -1790,15 +1835,11 @@ export class Visual implements IVisual {
             const text = document.createElement("div");
             text.className = "at-year-text";
             text.textContent = e.removed ? "Comment removed" : e.noComment ? "No comment submitted" : e.comment ?? "";
-            if (focus !== e.month) com.appendChild(text);
-            const foot: string[] = [];
-            if (e.by) foot.push(e.by.split("@")[0]);
-            if (e.at) foot.push(`${e.removed ? "removed" : "submitted"} ${shortDateTime(e.at)}`);
-            if (foot.length && focus !== e.month) {
-                const f = document.createElement("div");
-                f.className = "at-year-foot";
-                f.textContent = foot.join(" · ");
-                com.appendChild(f);
+            if (focus !== e.month) {
+                com.appendChild(text);
+                const sub = cell("by");
+                sub.textContent = Visual.submittedText(e);
+                if (e.at) sub.title = `${e.removed ? "Removed" : "Submitted"} ${dateTimeText(e.at)}`;
             }
             // "3 earlier versions ▸" unfolds the month's earlier versions under it
             const older = texts.length - 1;
@@ -1826,14 +1867,21 @@ export class Visual implements IVisual {
         // v1.26: not in a month's versions; the columns line up with the list above and the comment is last
         if (this.yearShow.table && focus === null) {
             const comments = data.entries.map(e => e.removed ? "Comment removed" : e.noComment ? null : e.comment ?? null);
-            const table = this.compareTable(data.entries.map(e => ({ label: longMonth(e.month) })), data.entries, data.label, "Month", 0, comments);
+            const table = this.compareTable(data.entries.map(e => ({ label: longMonth(e.month) })), data.entries, data.label, "Month", 0, comments,
+                data.entries.map(e => Visual.submittedText(e)));
             el.appendChild(table);
-            // Comment starts where the list's Comment starts (the text after the cell padding)
+            // Comment and Submitted by start where the list's columns start (the text after the cell padding)
             const hd = grid.isConnected ? grid.children[4] as HTMLElement | undefined : undefined;
-            const col = table.querySelector<HTMLElement>("col.c-com");
-            if (hd && col) {
-                const w = table.getBoundingClientRect().right - hd.getBoundingClientRect().left + 6;
-                if (w > 80) col.style.width = `${Math.round(w)}px`;
+            const hs = grid.isConnected ? grid.children[5] as HTMLElement | undefined : undefined;
+            const col = table.querySelector<HTMLElement>("col.c-com"), colBy = table.querySelector<HTMLElement>("col.c-by");
+            if (hd && hs && col && colBy) {
+                const right = table.getBoundingClientRect().right;
+                const by = right - hs.getBoundingClientRect().left + 6;
+                const com = hs.getBoundingClientRect().left - hd.getBoundingClientRect().left;
+                if (by > 60 && com > 60) {
+                    colBy.style.width = `${Math.round(by)}px`;
+                    col.style.width = `${Math.round(com)}px`;
+                }
             }
         }
 
@@ -2141,7 +2189,9 @@ export class Visual implements IVisual {
             this.compareListOpen = false;
             this.renderYear();
         });
-        head.append(down, title, who);
+        const br = document.createElement("div");
+        br.className = "at-head-break";
+        head.append(down, br, title, who);
         const legend = this.ageLegend(entries.find(e => e.details.length)?.details ?? [], ctx.label);
         if (legend) head.appendChild(legend);
         head.append(this.partToggles(this.cmpShow, () => this.renderYear()));
@@ -2227,16 +2277,9 @@ export class Visual implements IVisual {
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
-            chart.className = "at-year-chart side";
-            // About 90 px a date, at least 260 px
-            chart.style.flexBasis = `${Math.max(260, dates.length * 90 + 20)}px`;
-            body.appendChild(chart);
-            // Only beside when the rows and the table still fit; else under them (as before)
-            const wide = Array.from(main.querySelectorAll<HTMLElement>(".at-cmp-table-wrap, .at-year-grid")).some(x => x.scrollWidth > x.clientWidth + 1);
-            if (wide || chart.offsetTop > main.offsetTop + 4) {
-                body.classList.add("stacked");
-                chart.style.flexBasis = "";
-            }
+            // v1.29: the chart at the bottom (no longer top right)
+            chart.className = "at-year-chart";
+            el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`));
         }
     }
@@ -2268,15 +2311,12 @@ export class Visual implements IVisual {
      * before under each value; with more than two dates a last row with the change from the first to the last date.
      */
     private compareTable(rows: Array<{ label: string; title?: string }>, entries: HistoryEntry[], label: string, first: string, offset: number,
-        comments?: Array<string | null>): HTMLElement {
+        comments?: Array<string | null>, submitted?: string[]): HTMLElement {
         const wrap = document.createElement("div");
-        // v1.26: with comments (Comment history) the table spans the width, Month and Total WIP as wide as in the list
-        wrap.className = "at-cmp-table-wrap" + (comments ? " full" : "");
-        // v1.25: the table starts under Age split while there is room, and moves left when the visual is narrow
-        const pad = document.createElement("div");
-        pad.className = "at-cmp-table-pad";
-        pad.style.flexBasis = `${offset}px`;
-        wrap.appendChild(pad);
+        // v1.26: with comments (Comment history) the table spans the width, Month and Total WIP as wide as in the list.
+        // v1.29: Compare dates: the table always starts under Age split (the columns share the width there)
+        wrap.className = "at-cmp-table-wrap" + (comments ? " full" : offset > 0 ? " full aligned" : "");
+        if (offset > 0 && !comments) wrap.style.paddingLeft = `${offset}px`;
         const t = document.createElement("table");
         t.className = "at-cmp-table";
         const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))));
@@ -2301,10 +2341,12 @@ export class Visual implements IVisual {
             col("c-main");
             labels.forEach(() => col(""));
             col("c-com");
+            if (submitted) col("c-by");
         }
         th(first);
         cols.forEach(c => th(c.name, "num"));
         if (comments) th("Comment", "com");
+        if (submitted) th("Submitted by", "com");
         const fmt = (v: number) => this.format.format(v, "#,0");
         const chip = (d: number) => {
             const s = document.createElement("span");
@@ -2334,6 +2376,11 @@ export class Visual implements IVisual {
                 td.className = "com" + (comments[k] === null ? " none" : "");
                 td.textContent = comments[k] ?? "No comment submitted";
             }
+            if (submitted) {
+                const td = tr.insertCell();
+                td.className = "com by";
+                td.textContent = submitted[k];
+            }
         }
         if (entries.length > 2) {
             const tr = body.insertRow();
@@ -2348,6 +2395,7 @@ export class Visual implements IVisual {
                 if (f !== null && l !== null) td.appendChild(chip(l - f));
             });
             if (comments) tr.insertCell();
+            if (submitted) tr.insertCell();
         }
         wrap.appendChild(t);
         return wrap;
@@ -2400,6 +2448,14 @@ export class Visual implements IVisual {
             div.title = `${kind === "removed" ? "Removed" : kind === "edited" ? "Changed" : "Submitted"} ${dateTimeText(at)}`;
         }
         return div;
+    }
+
+    /** v1.29: "ola · 4 Dec, 13:22" (or "removed …") for the Submitted by column; empty without a comment. */
+    private static submittedText(e: HistoryEntry): string {
+        const parts: string[] = [];
+        if (e.by) parts.push(e.by.split("@")[0]);
+        if (e.at) parts.push(`${e.removed ? "removed " : ""}${shortDateTime(e.at)}`);
+        return parts.join(" \u00B7 ");
     }
 
     /** The Detail value that is Net On Account (shown left of zero / below zero). */
