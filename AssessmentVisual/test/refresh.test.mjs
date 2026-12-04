@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { buildRefreshFilter, parseQueryName, hasIllegalXml } = require("../.tmp/test/refresh.js");
+const { buildRefreshFilter, parseQueryName, hasIllegalXml, parseColumnRef, buildDateFilter } = require("../.tmp/test/refresh.js");
 
 assert.deepEqual(parseQueryName("Fakta.Kundenummer"), { table: "Fakta", column: "Kundenummer" });
 assert.deepEqual(parseQueryName("'Dato tabell'.MonthKey"), { table: "Dato tabell", column: "MonthKey" });
@@ -29,4 +29,15 @@ assert.equal(buildRefreshFilter([{ queryName: "Sum(x.y)", type: { numeric: true 
 assert.equal(hasIllegalXml(JSON.stringify(a)), false);
 assert.equal(hasIllegalXml(JSON.stringify({ value: String.fromCharCode(1) + "r7" })), true);
 assert.equal(hasIllegalXml("tab" + String.fromCharCode(9) + "line" + String.fromCharCode(10)), false);
+// v1.43: the Compare dates filter
+assert.deepEqual(parseColumnRef("CompareDato[DatoNr]"), { table: "CompareDato", column: "DatoNr" });
+assert.deepEqual(parseColumnRef(" 'Compare dato' [Dato Nr] "), { table: "Compare dato", column: "Dato Nr" });
+assert.equal(parseColumnRef(""), null);
+assert.equal(parseColumnRef("CompareDato.DatoNr"), null);
+const df = buildDateFilter("CompareDato[DatoNr]", ["2026-11-30", "2026-11-17", "2026-11-17", "x"]);
+assert.deepEqual(df.target, { table: "CompareDato", column: "DatoNr" });
+assert.equal(df.filterType, 1);
+assert.deepEqual(df.values, [20261117, 20261130]);
+assert.equal(buildDateFilter("", ["2026-11-30"]), null);
+assert.equal(buildDateFilter("CompareDato[DatoNr]", []), null);
 console.log("Refresh tests passed");

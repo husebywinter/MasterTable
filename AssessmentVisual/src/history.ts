@@ -41,6 +41,8 @@ export interface HistoryEntry {
     removed?: boolean;
     /** snapshotDate was missing and is the last day of the month (see fillReportDates). */
     assumedDate?: boolean;
+    /** v1.43: Compare: the day's values have not arrived (yet), so these are the month's. */
+    monthFallback?: boolean;
     /** No comment for the month: amount and details are the report's values (Period field). */
     noComment?: boolean;
     /** After the month shown in the table (later this year, Period field). */

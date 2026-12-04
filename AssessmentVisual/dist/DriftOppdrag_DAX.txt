@@ -266,30 +266,44 @@ Bruker = USERPRINCIPALNAME ()
 // med i REMOVEFILTERS.
 
 
-// ── 4d. Dagsverdier  ->  feltet «Daily values» (valgfritt, v1.20) ─────────
+// ── 4d. Dagsverdier  ->  feltet «Daily values» (valgfritt, v1.20; v1.43) ──
 // Compare (boksen til venstre for Comment history) sammenligner datoer man
 // velger. Uten dette feltet gir en dato tallene for hele måneden. Med feltet
-// gir den tallene for dagen (eller nærmeste dag før med tall, f.eks. over en
-// helg). Bruker ikke slicere (virker når År/ÅrMåned ikke påvirker visualen,
-// Edit interactions). Målet gir dagene i radens måned (Period-feltet), én dag per
-// rad: dato ␟ beløp ␟ aldersmålene i SAMME rekkefølge som feltet Detail values.
-// Bruker målene på siden (ikke (måned)-målene) og datotabellen common_dim_date:
-// Period = common_dim_date[YearMonth] (tekst eller tall), TheDate en datokolonne.
-// Med tabellen Periode (4c): VAR m = SELECTEDVALUE ( Periode[ÅrMåned] ).
+// gir den tallene for dagen (eller nærmeste dag før med tall, inntil 10 dager,
+// f.eks. over en helg).
+//
+// v1.43: målet regner BARE datoene som er valgt i Compare. Visualen filtrerer
+// tabellen CompareDato (uten relasjon) til de valgte datoene, og målet leser dem.
+// Uten valgte datoer gir målet BLANK (ingen kostnad). Når datoene endres, henter
+// Power BI dataene på nytt (et sekund eller to).
+//
+// 1) Ny tabell (Modelling › New table). IKKE lag relasjon til den:
+
+CompareDato =
+ADDCOLUMNS (
+    CALENDAR ( MIN ( common_dim_date[TheDate] ), MAX ( common_dim_date[TheDate] ) ),
+    "DatoNr", YEAR ( [Date] ) * 10000 + MONTH ( [Date] ) * 100 + DAY ( [Date] )
+)
+
+// 2) Målet (målene på siden, ikke (måned)-målene; aldersmålene i SAMME
+//    rekkefølge som feltet Detail values). Period = common_dim_date[YearMonth]
+//    (tekst eller tall); TheDate må være en datokolonne.
 
 Dagsverdier =
 VAR felt = UNICHAR ( 9247 )    // ␟
 VAR rad = UNICHAR ( 9246 )     // ␞
-VAR valgt = YEAR ( TODAY () ) * 100 + MONTH ( TODAY () )    // de 14 månedene frem til i dag (som tidslinjen i Compare dates)
-VAR i = INT ( valgt / 100 ) * 12 + MOD ( valgt, 100 ) - 1 - 14
-VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1
 VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
-VAR dager = CALCULATETABLE ( VALUES ( common_dim_date[TheDate] ), REMOVEFILTERS ( common_dim_date ), common_dim_date[YearMonth] = m )
-VAR d0 = MINX ( dager, common_dim_date[TheDate] )
-VAR mnd = YEAR ( d0 ) * 100 + MONTH ( d0 )    // måneden som tall fra datoen
-RETURN
+VAR valgte = VALUES ( CompareDato[Date] )
+// dagene i radens måned som ligger 0-10 dager før en valgt dato
+VAR dager =
+    FILTER (
+        CALCULATETABLE ( VALUES ( common_dim_date[TheDate] ), REMOVEFILTERS ( common_dim_date ), common_dim_date[YearMonth] = m ),
+        VAR d = common_dim_date[TheDate]
+        RETURN NOT ISEMPTY ( FILTER ( valgte, CompareDato[Date] >= d && CompareDato[Date] <= d + 10 ) )
+    )
+VAR tekst =
     IF (
-        NOT ISBLANK ( m ) && NOT ISBLANK ( d0 ) && mnd >= fra && mnd <= valgt,
+        ISFILTERED ( CompareDato[DatoNr] ) && NOT ISBLANK ( m ) && NOT ISEMPTY ( dager ) && NOT ISBLANK ( [WIP] ),
         CONCATENATEX (
             dager,
             VAR d = common_dim_date[TheDate]
@@ -309,9 +323,13 @@ RETURN
             common_dim_date[TheDate], ASC
         )
     )
+RETURN IF ( tekst <> "", tekst )    // BLANK, ikke tom tekst, når det ikke er dagstall
 
-// Målet gir rundt 2 kB tekst per kunde og måned. Med mange kunder i datagrunnlaget: begrens det
-// til kundene i visualen (Topp N) for å holde datamengden nede.
+// 3) I visualen:
+//    Daily values                          [Dagsverdier]
+//    Format › History › Compare date column CompareDato[DatoNr]
+//    Uten Compare date column filtreres ikke CompareDato, og målet gir BLANK
+//    (Compare viser da månedstall).
 
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
 // Brukes bare i Topp N-filteret på den siden, så store nedskrivninger
@@ -336,7 +354,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Forrige kommentar   [Forrige kommentar]
 //   History             [Historikk]           (valgfritt, tidslinje ved klikk)
 //   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
-//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; Period = common_dim_date[YearMonth])
+//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; med Format › History › Compare date column = CompareDato[DatoNr])
 //   Bruker              [Bruker]
 //
 // Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet

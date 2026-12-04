@@ -466,6 +466,11 @@
                     "type": {
                         "text": true
                     }
+                },
+                "compareDateColumn": {
+                    "type": {
+                        "text": true
+                    }
                 }
             }
         }

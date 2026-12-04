@@ -157,15 +157,22 @@ function driftDataView() {
     // ?period: Daily values (v1.20), weekdays only; ?nodaily leaves the field out
     const DAILY = !location.search.includes("nodaily");
     if (DAILY) cols.push({ displayName: "Dagsverdier", roles: { dailyValues: true }, type: { text: true } });
+    // ?cmpfilter (v1.43): Compare date column = CompareDato[DatoNr]; [Dagsverdier] gives only the days in [picked - 10, picked]
+    const inWindow = (y, mo, d) => {
+      if (!CMPF) return true;
+      if (!window.cmpDates) return false;
+      const t = new Date(y, mo - 1, d).getTime();
+      return window.cmpDates.some(v => { const p = new Date(Math.floor(v / 10000), Math.floor(v / 100) % 100 - 1, v % 100).getTime(); return t <= p && t >= p - 10 * 864e5; });
+    };
     const daily = (wip, pm, no) => {
       const y = Math.floor(pm / 100), mo = pm % 100, n = new Date(y, mo, 0).getDate(), out = [];
       for (let d = 1; d <= n; d++) {
         const wd = new Date(y, mo - 1, d).getDay();
-        if (wd === 0 || wd === 6) continue;
+        if (wd === 0 || wd === 6 || !inWindow(y, mo, d)) continue;
         const a = Math.round(wip * (0.85 + 0.15 * d / n + 0.03 * Math.sin(d + no)) / 1000) * 1000;
         out.push([`${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, a, ...details(a, pm + no + d).map(x => x.value)].join("\u241F"));
       }
-      return out.join("\u241E");
+      return out.join("\u241E") || null;
     };
     rows.length = 0;
     const extra = [[100170, "Telenor", [480000]], [100177, "Posten", [455000]]];
@@ -184,7 +191,7 @@ function driftDataView() {
       table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject() },
-      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP" } } },
+      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]" } : {}) } } },
     table: { columns: cols, rows } }];
 }
 
@@ -193,6 +200,7 @@ const HIDE = (new URLSearchParams(location.search).get("hide") || "").split(",")
 const TB = { save: "showSave", discard: "showDiscard", download: "showDownload", refresh: "showRefresh", admin: "showAdmin", search: "showSearch", changed: "showOnlyChanged", status: "showStatusDate" };
 // ?sort=WIP:asc -> Format › Tabell › Sorter etter (desc when no direction)
 const SORT = (new URLSearchParams(location.search).get("sort") || "").split(":");
+const CMPF = location.search.includes("cmpfilter");
 const sortObject = () => SORT[0] ? { sortColumn: SORT[0], sortDirection: SORT[1] || "desc" } : {};
 const toolbarObject = () => Object.fromEntries(HIDE.filter(h => TB[h]).map(h => [TB[h], false]));
 
@@ -270,6 +278,9 @@ const host = {
   persistProperties: p => log("PERSIST " + JSON.stringify(p)),
   applyJsonFilter: (f, obj, prop) => {
     log(`FILTER ${obj}.${prop} ${JSON.stringify(f)}`);
+    const cmp = [].concat(f).find(x => x && x.target && x.target.table === "CompareDato");
+    window.cmpDates = cmp ? cmp.values : null;
+    window.filterCount = (window.filterCount || 0) + 1;
     if (document.getElementById("nofilter").checked) return;
     if (document.getElementById("stalefirst").checked) update();   // old cache once, then fresh
     cached = new Map(db);

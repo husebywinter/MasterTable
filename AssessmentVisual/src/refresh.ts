@@ -45,6 +45,40 @@ export function hasIllegalXml(text: string): boolean {
     return /[\u0000-\u0008\u000b\u000c\u000e-\u001f]|\\u00(0[0-8bcef]|1[0-9a-f])/i.test(text);
 }
 
+/** "Table[Column]" or "'My table'[Column]" -> { table, column }; null when empty or not that form. */
+export function parseColumnRef(text: string | undefined): { table: string; column: string } | null {
+    const m = /^\s*'?([^'[\]]+?)'?\s*\[\s*([^\]]+?)\s*\]\s*$/.exec(text ?? "");
+    return m ? { table: m[1].trim(), column: m[2] } : null;
+}
+
+export interface DateFilter {
+    $schema: string;
+    target: { table: string; column: string };
+    filterType: number;
+    operator: "In";
+    values: number[];
+}
+
+/**
+ * v1.43: the dates picked in Compare as a basic filter (powerbi-models FilterType.Basic = 1) on a
+ * disconnected column of whole numbers YYYYMMDD (e.g. CompareDato[DatoNr]). The [Dagsverdier] measure
+ * reads them and computes only those days. null when the column is not given or there are no dates.
+ */
+export function buildDateFilter(columnRef: string | undefined, isoDates: string[]): DateFilter | null {
+    const target = parseColumnRef(columnRef);
+    const values = Array.from(new Set(isoDates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).map(d => Number(d.replace(/-/g, ""))))).sort((a, b) => a - b);
+    if (!target || !values.length) return null;
+    return {
+        // Schema id from powerbi-models (an identifier, not a URL that is fetched)
+        // eslint-disable-next-line powerbi-visuals/no-http-string
+        $schema: "http://powerbi.com/product/schema#basic",
+        target,
+        filterType: 1,
+        operator: "In",
+        values
+    };
+}
+
 /** Advanced filter (powerbi-models FilterType.Advanced = 0) that keeps every row. */
 export function buildRefreshFilter(keys: KeyColumn[], counter: number): RefreshFilter | null {
     const usable = keys

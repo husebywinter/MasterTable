@@ -190,6 +190,14 @@ class HistoryCard extends FormattingSettingsCard {
         value: ""
     });
 
+    compareDateColumn = new formattingSettings.TextInput({
+        name: "compareDateColumn",
+        displayName: "Compare date column",
+        description: "v1.43: a disconnected column of dates as numbers YYYYMMDD, e.g. CompareDato[DatoNr]. The visual filters it to the dates picked in Compare, so Daily values only computes those days. Empty = Daily values computes every day.",
+        placeholder: "CompareDato[DatoNr]",
+        value: ""
+    });
+
     maxEntries = new formattingSettings.NumUpDown({
         name: "maxEntries",
         displayName: "Number of months",
@@ -219,7 +227,7 @@ class HistoryCard extends FormattingSettingsCard {
 
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.maxEntries, this.recentMonths,
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.compareDateColumn, this.maxEntries, this.recentMonths,
         this.barSegments, this.color1, this.color2, this.color3, this.color4, this.color5];
 }
 

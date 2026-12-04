@@ -20,7 +20,7 @@ import { ValueFormat, clockText, dateTimeText, keyText, parseIsoDateTime } from 
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
-import { KeyColumn, buildRefreshFilter, hasIllegalXml } from "./refresh";
+import { DateFilter, KeyColumn, RefreshFilter, buildDateFilter, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
 import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
 import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
@@ -166,6 +166,10 @@ export class Visual implements IVisual {
     /** Set while waiting for fresh data after the refresh button; the timer reports a refresh that never came. */
     private refreshWait: { timer: number; report: boolean } | null = null;
     private selfFilterEnabled = false;
+    /** v1.43: the filters on the visual itself: the refresh trick and the Compare dates (applied together). */
+    private refreshFilter: RefreshFilter | null = null;
+    private dateFilter: DateFilter | null = null;
+    private dateFilterKey = "";
     /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
     private statusMonth: number | null = null;
     /** The status date as YYYY-MM-DD, saved with the snapshot amount; null when blank. */
@@ -1078,11 +1082,8 @@ export class Visual implements IVisual {
             // restricted API; the filter below does the work
         }
         if (filter) {
-            if (!this.selfFilterEnabled) {
-                this.selfFilterEnabled = true;
-                this.host.persistProperties({ merge: [{ objectName: "general", selector: null, properties: { selfFilterEnabled: true } }] });
-            }
-            this.host.applyJsonFilter(filter, "general", "selfFilter", powerbi.FilterAction.merge);
+            this.refreshFilter = filter;
+            this.applySelfFilters();
         }
         if (this.refreshWait) clearTimeout(this.refreshWait.timer);
         if (report) this.setStatus("Loading data…");
@@ -1096,6 +1097,31 @@ export class Visual implements IVisual {
                 }
             }, 10000)
         };
+    }
+
+    /** v1.43: the refresh filter and the Compare dates filter on the visual itself, together. */
+    private applySelfFilters(): void {
+        const filters = [this.refreshFilter, this.dateFilter].filter(f => f !== null);
+        if (!filters.length) return;
+        if (!this.selfFilterEnabled) {
+            this.selfFilterEnabled = true;
+            this.host.persistProperties({ merge: [{ objectName: "general", selector: null, properties: { selfFilterEnabled: true } }] });
+        }
+        const json = (filters.length === 1 ? filters[0] : filters) as unknown as powerbi.IFilter;
+        this.host.applyJsonFilter(json, "general", "selfFilter", powerbi.FilterAction.merge);
+    }
+
+    /**
+     * v1.43: with Format › History › Compare date column (e.g. CompareDato[DatoNr]) the visual filters
+     * that column to the compared dates, so [Dagsverdier] only computes those days. Only when they change.
+     */
+    private syncCompareFilter(): void {
+        const filter = buildDateFilter(this.settings.historyCard.compareDateColumn.value, this.compareList());
+        const key = filter ? JSON.stringify(filter) : "";
+        if (key === this.dateFilterKey) return;
+        this.dateFilterKey = key;
+        this.dateFilter = filter;
+        this.applySelfFilters();
     }
 
     /** Called when new data arrives: ends a pending refresh. */
@@ -1357,6 +1383,7 @@ export class Visual implements IVisual {
 
     /** Draws the timeline for the selected row, and the year list when it is open. */
     private renderHistory(): void {
+        this.syncCompareFilter();
         this.yearData = null;
         this.renderTimeline();
         this.renderYear();
@@ -2019,19 +2046,24 @@ export class Visual implements IVisual {
             const limit = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 10));
             const hit = Array.from(days.keys()).filter(k => k <= iso && k >= limit).sort().pop();
             const v = hit ? days.get(hit) : undefined;
-            return { month: v?.date ? monthKey(v.date) : m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: v?.date ?? d,
-                details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true,
-                assumedDate: !!hit && hit !== iso };
+            // v1.43: no day yet (e.g. Compare date column: the day is still loading): the month's values below
+            if (v) {
+                return { month: v.date ? monthKey(v.date) : m, at: null, by: null, amount: v.amount ?? null, category: null, snapshotDate: v.date ?? d,
+                    details: v.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true,
+                    assumedDate: hit !== iso };
+            }
         }
         const v = (this.monthly.get(customer) ?? new Map<number, MonthValue>()).get(m);
         return { month: m, at: null, by: null, amount: v?.amount ?? null, category: null, snapshotDate: d,
-            details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true };
+            details: v?.details ?? [], comment: null, delta: null, latest: false, removed: false, noComment: true,
+            monthFallback: this.daily.size > 0 || this.dateFilter !== null };
     }
 
     /** "Values of 14.11.2026 (nearest day with values before 15.11.2026)" for a picked date. */
     private compareNote(e: HistoryEntry, iso: string): string {
         const dmy = (s: string) => s.split("-").reverse().join(".");
         if (e.amount === null) return `No values for ${dmy(iso)}`;
+        if (e.monthFallback) return `No daily values for ${dmy(iso)} (yet): the values of ${longMonth(e.month)}`;
         if (!this.daily.size) return `The report has one value per month: the values of ${longMonth(e.month)}`;
         return e.assumedDate ? `Values of ${dmy(isoDate(e.snapshotDate))} (nearest day with values before ${dmy(iso)})` : `Values of ${dmy(iso)}`;
     }
