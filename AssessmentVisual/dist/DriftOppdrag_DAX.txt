@@ -270,48 +270,46 @@ Bruker = USERPRINCIPALNAME ()
 // Compare (boksen til venstre for Comment history) sammenligner datoer man
 // velger. Uten dette feltet gir en dato tallene for hele måneden. Med feltet
 // gir den tallene for dagen (eller nærmeste dag før med tall, f.eks. over en
-// helg). Bruker ikke slicere (virker også når År/ÅrMåned ikke påvirker visualen,
+// helg). Bruker ikke slicere (virker når År/ÅrMåned ikke påvirker visualen,
 // Edit interactions). Målet gir dagene i radens måned (Period-feltet), én dag per
 // rad: dato ␟ beløp ␟ aldersmålene i SAMME rekkefølge som feltet Detail values.
-// Bytt [WIP] og aldersmålene med målene på siden (ikke (måned)-målene).
-// Bytt Dato, Dato[Dato] og Dato[ÅrMåned] med datotabellen i modellen (f.eks.
-// common_dim_date, [TheDate] og [YearMonth]); [Dato] må være en datokolonne.
-// Uten tabellen Periode: VAR m = SELECTEDVALUE ( Dato[ÅrMåned] ) (COALESCE gir
-// feil når Periode ikke finnes). ÅrMåned kan være tall (202611) eller tekst.
-//
-// Dagsverdier =
-// VAR felt = UNICHAR ( 9247 )    // ␟
-// VAR rad = UNICHAR ( 9246 )     // ␞
-// VAR valgt = YEAR ( TODAY () ) * 100 + MONTH ( TODAY () )    // de 14 månedene frem til i dag (som tidslinjen i Compare dates)
-// VAR i = INT ( valgt / 100 ) * 12 + MOD ( valgt, 100 ) - 1 - 14
-// VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1
-// VAR m = COALESCE ( SELECTEDVALUE ( Periode[ÅrMåned] ), SELECTEDVALUE ( Dato[ÅrMåned] ) )   // Period = Periode[ÅrMåned] eller Dato[ÅrMåned]
-// VAR dager = CALCULATETABLE ( VALUES ( Dato[Dato] ), REMOVEFILTERS ( Dato ), Dato[ÅrMåned] = m )
-// VAR d0 = MINX ( dager, Dato[Dato] )
-// VAR mnd = YEAR ( d0 ) * 100 + MONTH ( d0 )    // måneden som tall fra datoen (ÅrMåned kan være tall eller tekst)
-// RETURN
-//     IF (
-//         NOT ISBLANK ( m ) && NOT ISBLANK ( d0 ) && mnd >= fra && mnd <= valgt,
-//         CONCATENATEX (
-//             dager,
-//             VAR d = Dato[Dato]
-//             VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( Dato ), Dato[Dato] = d )
-//             RETURN
-//                 IF (
-//                     NOT ISBLANK ( v ),
-//                     FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                         & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( Dato ), Dato[Dato] = d ), "0" )
-//                 ),
-//             rad,
-//             Dato[Dato], ASC
-//         )
-//     )
-//
+// Bruker målene på siden (ikke (måned)-målene) og datotabellen common_dim_date:
+// Period = common_dim_date[YearMonth] (tekst eller tall), TheDate en datokolonne.
+// Med tabellen Periode (4c): VAR m = SELECTEDVALUE ( Periode[ÅrMåned] ).
+
+Dagsverdier =
+VAR felt = UNICHAR ( 9247 )    // ␟
+VAR rad = UNICHAR ( 9246 )     // ␞
+VAR valgt = YEAR ( TODAY () ) * 100 + MONTH ( TODAY () )    // de 14 månedene frem til i dag (som tidslinjen i Compare dates)
+VAR i = INT ( valgt / 100 ) * 12 + MOD ( valgt, 100 ) - 1 - 14
+VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1
+VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
+VAR dager = CALCULATETABLE ( VALUES ( common_dim_date[TheDate] ), REMOVEFILTERS ( common_dim_date ), common_dim_date[YearMonth] = m )
+VAR d0 = MINX ( dager, common_dim_date[TheDate] )
+VAR mnd = YEAR ( d0 ) * 100 + MONTH ( d0 )    // måneden som tall fra datoen
+RETURN
+    IF (
+        NOT ISBLANK ( m ) && NOT ISBLANK ( d0 ) && mnd >= fra && mnd <= valgt,
+        CONCATENATEX (
+            dager,
+            VAR d = common_dim_date[TheDate]
+            VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d )
+            RETURN
+                IF (
+                    NOT ISBLANK ( v ),
+                    FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
+                        & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                ),
+            rad,
+            common_dim_date[TheDate], ASC
+        )
+    )
+
 // Målet gir rundt 2 kB tekst per kunde og måned. Med mange kunder i datagrunnlaget: begrens det
 // til kundene i visualen (Topp N) for å holde datamengden nede.
 
@@ -338,7 +336,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Forrige kommentar   [Forrige kommentar]
 //   History             [Historikk]           (valgfritt, tidslinje ved klikk)
 //   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
-//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d)
+//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; Period = common_dim_date[YearMonth])
 //   Bruker              [Bruker]
 //
 // Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet
