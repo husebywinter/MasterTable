@@ -1989,11 +1989,11 @@ export class Visual implements IVisual {
 
     }
 
-    /** The compared dates (YYYY-MM-DD, oldest first); default the last day of last month and today. */
+    /** The compared dates (YYYY-MM-DD, oldest first); default the last day of the two last months. */
     private compareList(): string[] {
-        // v1.38: default the last day of last month against today (was yesterday against today)
+        // v1.39: default the last day of the two last months (e.g. 31.10 and 30.11 in December)
         const now = new Date();
-        const fallback = [isoDate(new Date(now.getFullYear(), now.getMonth(), 0)), isoDate(now)];
+        const fallback = [isoDate(new Date(now.getFullYear(), now.getMonth() - 1, 0)), isoDate(new Date(now.getFullYear(), now.getMonth(), 0))];
         const list = (this.compareDates ?? fallback).slice().sort();
         // Always two dates at least; the same day twice is kept (e.g. today and today)
         return list.length >= 2 ? list : fallback;
@@ -2335,10 +2335,14 @@ export class Visual implements IVisual {
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
             // v1.38: from the left edge over the full width; Reporting Date as wide as in Visual 1 (so the dates line up)
-            const firstHd = grid.isConnected ? grid.children[0] as HTMLElement | undefined : undefined;
-            const firstW = firstHd ? Math.round(firstHd.getBoundingClientRect().width) + 14 : 110;
+            // v1.39: Reporting Date, Total WIP and Change as wide as in Visual 1, so the three columns line up
+            // (Total WIP without side padding, so its numbers end where Visual 1's end; Change takes the gaps on both sides)
+            const widthOf = (n: number, fallback: number) => {
+                const h = grid.isConnected ? grid.children[n] as HTMLElement | undefined : undefined;
+                return h ? Math.round(h.getBoundingClientRect().width) : fallback;
+            };
             main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
-                "Reporting Date", off, undefined, undefined, undefined, firstW));
+                "Reporting Date", off, undefined, undefined, undefined, [widthOf(0, 96) + 14, widthOf(1, 82), widthOf(2, 86) + 28]));
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
@@ -2376,12 +2380,12 @@ export class Visual implements IVisual {
             this.renderHistory();
         };
         line.addEventListener("click", ev => save([...dates, dayAt(ev.clientX)]));
-        // v1.37.1: Clear at the right end of the line: back to the two default dates (v1.38: end of last month and today)
+        // v1.37.1: Clear at the right end of the line: back to the two default dates (v1.39: the last day of the two last months)
         const clear = document.createElement("button");
         clear.type = "button";
         clear.className = "at-cmp-tl-clear";
         clear.textContent = "Clear";
-        clear.title = "Remove the dates (back to the last day of last month and today)";
+        clear.title = "Remove the dates (back to the last day of the two last months)";
         clear.addEventListener("click", () => {
             this.compareDates = null;
             this.renderHistory();
@@ -2496,10 +2500,11 @@ export class Visual implements IVisual {
      * before under each value; with more than two dates a last row with the change from the first to the last date.
      */
     private compareTable(rows: Array<{ label: string; title?: string }>, entries: HistoryEntry[], label: string, first: string, offset: number,
-        comments?: Array<string | null>, submitted?: string[], versions?: Array<{ count: number; open: () => void }>, firstWidth?: number): HTMLElement {
+        comments?: Array<string | null>, submitted?: string[], versions?: Array<{ count: number; open: () => void }>, lead?: number[]): HTMLElement {
         const wrap = document.createElement("div");
-        // v1.38: Compare dates like Comment history: the full width, Reporting Date as wide as in Visual 1 above
-        const spread = !comments && firstWidth !== undefined;
+        // v1.38: Compare dates like Comment history: the full width, Reporting Date as wide as in Visual 1 above.
+        // v1.39: there Total WIP and Change come next, as in Visual 1 (`lead`: the widths of those three columns)
+        const spread = !comments && lead !== undefined;
         // v1.26: with comments (Comment history) the table spans the width, Month and Total WIP as wide as in the list.
         // v1.29: Compare dates: the table always starts under Age split (the columns share the width there)
         wrap.className = "at-cmp-table-wrap" + (comments || spread ? " full" : offset > 0 ? " full aligned" : "");
@@ -2509,10 +2514,11 @@ export class Visual implements IVisual {
         // v1.34: the same order as the main table: age buckets, Gross WIP, other values, Net On Account, Total WIP last
         const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))))
             .map((l, n) => ({ l, n })).sort((a, b) => Visual.valueRank(a.l) - Visual.valueRank(b.l) || a.n - b.n).map(x => x.l);
-        const cols: Array<{ name: string; value: (e: HistoryEntry) => number | null; main?: boolean }> = [
-            ...labels.map(l => ({ name: l, value: (e: HistoryEntry) => e.details.find(d => d.label === l)?.value ?? null })),
-            { name: label || "Amount", value: e => e.amount, main: true }
-        ];
+        const mainCol = { name: label || "Amount", value: (e: HistoryEntry) => e.amount, main: true };
+        const detailCols = labels.map(l => ({ name: l, value: (e: HistoryEntry) => e.details.find(d => d.label === l)?.value ?? null }));
+        const cols: Array<{ name: string; value: (e: HistoryEntry) => number | null; main?: boolean; delta?: boolean }> = spread
+            ? [mainCol, { name: "Change", value: mainCol.value, delta: true }, ...detailCols]
+            : [...detailCols, mainCol];
         const head = t.createTHead().insertRow();
         const th = (text: string, cls = "") => {
             const c = document.createElement("th");
@@ -2523,12 +2529,13 @@ export class Visual implements IVisual {
             c.appendChild(span);
             head.appendChild(c);
         };
-        if (spread) {
+        if (spread && lead) {
             const cg = t.appendChild(document.createElement("colgroup"));
-            const c0 = document.createElement("col");
-            c0.style.width = `${firstWidth}px`;
-            cg.appendChild(c0);
-            cols.forEach(() => cg.appendChild(document.createElement("col")));
+            for (let n = 0; n <= cols.length; n++) {
+                const c = document.createElement("col");
+                if (n < lead.length) c.style.width = `${lead[n]}px`;
+                cg.appendChild(c);
+            }
         }
         if (comments) {
             const cg = t.appendChild(document.createElement("colgroup"));
@@ -2540,7 +2547,7 @@ export class Visual implements IVisual {
             if (submitted) col("c-by");
         }
         th(first);
-        cols.forEach(c => th(c.name, "num"));
+        cols.forEach(c => th(c.name, c.delta ? "chg l2" : spread && c.main ? "num l1" : "num"));
         if (comments) th("Comment", "com");
         if (submitted) th("Submitted by", "com");
         const fmt = (v: number) => this.format.format(v, "#,0");
@@ -2559,13 +2566,27 @@ export class Visual implements IVisual {
             if (rows[k].title) date.title = rows[k].title;
             cols.forEach(c => {
                 const td = tr.insertCell();
-                td.className = "num" + (c.main ? " main" : "");
                 const v = c.value(e);
+                const pv0 = p ? c.value(p) : null;
+                if (c.delta) {
+                    // v1.39: the change in Total WIP as in Visual 1 (▲ / ▼)
+                    td.className = "chg l2";
+                    if (v !== null && pv0 !== null && v !== pv0) {
+                        const d = v - pv0;
+                        const s = document.createElement("span");
+                        s.className = "at-hc-delta " + (d > 0 ? "up" : "down");
+                        s.textContent = `${d > 0 ? "\u25B2" : "\u25BC"} ${fmt(Math.abs(d))}`;
+                        if (pv0 !== 0) s.title = this.percent(d / Math.abs(pv0));
+                        td.appendChild(s);
+                    }
+                    return;
+                }
+                td.className = "num" + (c.main ? " main" : "") + (spread && c.main ? " l1" : "");
                 const val = document.createElement("div");
                 val.textContent = v !== null ? fmt(v) : "–";
                 td.appendChild(val);
-                const pv = p ? c.value(p) : null;
-                if (v !== null && pv !== null) td.appendChild(chip(v - pv));
+                // v1.39: in Compare dates the change in Total WIP is in its own column
+                if (v !== null && pv0 !== null && !(spread && c.main)) td.appendChild(chip(v - pv0));
             });
             if (comments) {
                 const td = tr.insertCell();
@@ -2595,9 +2616,17 @@ export class Visual implements IVisual {
             name.title = `From ${rows[0].label} to ${rows[rows.length - 1].label}`;
             cols.forEach(c => {
                 const td = tr.insertCell();
-                td.className = "num";
+                td.className = c.delta ? "chg l2" : spread && c.main ? "num l1" : "num";
                 const f = c.value(entries[0]), l = c.value(entries[entries.length - 1]);
-                if (f !== null && l !== null) td.appendChild(chip(l - f));
+                if (f === null || l === null) return;
+                if (c.delta) {
+                    if (l !== f) {
+                        const s = document.createElement("span");
+                        s.className = "at-hc-delta " + (l > f ? "up" : "down");
+                        s.textContent = `${l > f ? "\u25B2" : "\u25BC"} ${fmt(Math.abs(l - f))}`;
+                        td.appendChild(s);
+                    }
+                } else if (!(spread && c.main)) td.appendChild(chip(l - f));
             });
             if (comments) tr.insertCell();
             if (submitted) tr.insertCell();

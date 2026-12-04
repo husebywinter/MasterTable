@@ -519,6 +519,13 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-cell { padding: 2px 0; border-bottom: 1px solid #f3f2f1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
 .at-year-cell.now { background: #f5f9fd; }
 .at-year-cell.mon { font-weight: 600; }
+// v1.39: Reporting Date bold in Compare dates, in Visual 1 and in the table
+.at-cmp-table-wrap.full .at-cmp-table tbody tr:not(.total) td:first-child { font-weight: 600; }
+// v1.39: Change in the Compare dates table, as in Visual 1
+.at-cmp-table th.chg { text-align: left; }
+.at-cmp-table td.chg { text-align: left; .at-hc-delta { margin-left: 0; } }
+.at-cmp-table-wrap.full .at-cmp-table th.l1, .at-cmp-table-wrap.full .at-cmp-table td.l1 { padding-left: 0; padding-right: 0; }
+.at-cmp-table-wrap.full .at-cmp-table th.l2, .at-cmp-table-wrap.full .at-cmp-table td.l2 { padding-left: 14px; padding-right: 14px; }
 .at-year-cell.mon.now { box-shadow: inset 2px 0 0 @sel; padding-left: 6px; }
 .at-year-cell.num { justify-content: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
 .at-year-cell.chg .at-hc-delta { margin-left: 0; }
