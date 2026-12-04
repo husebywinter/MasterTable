@@ -65,6 +65,14 @@ interface CommentText {
     end: { by: string | null; at: Date | null; kind: "edited" | "removed" } | null;
 }
 
+/** v1.35: one action on a month's comment, for the versions log. */
+interface CommentEvent {
+    kind: "submitted" | "edited" | "removed";
+    text: string;
+    by: string | null;
+    at: Date | null;
+}
+
 /** v1.26: the hover also shows the month (or date) before and the change. */
 interface TipCompare {
     /** This month and the one before, e.g. ["Nov 26", "Oct 26"]. */
@@ -101,7 +109,10 @@ export class Visual implements IVisual {
 
     private readonly titleEl: HTMLElement;
     /** v1.23: the month shown (top right) and Selected / All values. */
-    private readonly periodEl: HTMLSelectElement;
+    /** v1.35: the month picker is a button with its own list right under it (a native list opened far away in Power BI). */
+    private readonly periodEl: HTMLButtonElement;
+    private readonly periodMenu: HTMLDivElement;
+    private readonly periodWrap: HTMLSpanElement;
     private readonly viewEl: HTMLElement;
     private chosenPeriod: number | null = null;
     private valueView: "selected" | "all" = "all";
@@ -258,11 +269,30 @@ export class Visual implements IVisual {
             });
             this.viewEl.appendChild(b);
         }
-        this.periodEl = document.createElement("select");
+        this.periodWrap = document.createElement("span");
+        this.periodWrap.className = "at-period-wrap";
+        this.periodEl = document.createElement("button");
+        this.periodEl.type = "button";
         this.periodEl.className = "at-period";
         this.periodEl.title = "Month shown";
         this.periodEl.setAttribute("aria-label", "Month shown");
-        this.periodEl.addEventListener("change", () => this.choosePeriod(Number(this.periodEl.value)));
+        this.periodEl.setAttribute("aria-haspopup", "listbox");
+        this.periodMenu = document.createElement("div");
+        this.periodMenu.className = "at-period-menu";
+        this.periodMenu.setAttribute("role", "listbox");
+        this.periodMenu.hidden = true;
+        this.periodEl.addEventListener("click", () => this.togglePeriodMenu(this.periodMenu.hidden));
+        this.periodWrap.append(this.periodEl, this.periodMenu);
+        document.addEventListener("mousedown", e => {
+            if (!this.periodMenu.hidden && !this.periodWrap.contains(e.target as Node)) this.togglePeriodMenu(false);
+        });
+        this.periodWrap.addEventListener("keydown", e => {
+            if (e.key === "Escape" && !this.periodMenu.hidden) {
+                e.stopPropagation();
+                this.togglePeriodMenu(false);
+                this.periodEl.focus();
+            }
+        });
         // v1.29: "Comment history" shows Compare and Comment history under the table (for the clicked customer, else the first row)
         this.panelsEl = document.createElement("button");
         this.panelsEl.type = "button";
@@ -286,7 +316,7 @@ export class Visual implements IVisual {
             this.applyTopControls();
             this.renderHistory();
         });
-        right.append(this.viewEl, this.panelsEl, this.periodEl);
+        right.append(this.viewEl, this.panelsEl, this.periodWrap);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -769,10 +799,22 @@ export class Visual implements IVisual {
         return !!m && Number(m[2]) <= 60;
     }
 
+    /** v1.35: opens the month list under the button (the chosen month in view), or closes it. */
+    private togglePeriodMenu(open: boolean): void {
+        this.periodMenu.hidden = !open;
+        this.periodEl.setAttribute("aria-expanded", String(open));
+        if (!open) return;
+        const on = this.periodMenu.querySelector<HTMLElement>(".at-period-item.on");
+        if (on) {
+            this.periodMenu.scrollTop = Math.max(0, on.offsetTop - 40);
+            on.focus();
+        }
+    }
+
     /** v1.23: a month picked top right; unsaved changes must be saved or discarded first. */
     private choosePeriod(month: number): void {
+        this.togglePeriodMenu(false);
         if (this.model?.changeCount) {
-            this.periodEl.value = String(this.selectedPeriod);
             this.setStatus("Save or discard your changes before you change the month.", true);
             return;
         }
@@ -785,18 +827,32 @@ export class Visual implements IVisual {
     private applyTopControls(): void {
         const list = (this.filledPeriods.length ? this.filledPeriods : this.periods).slice().sort((a, b) => b - a);
         const key = list.join(",");
-        if (this.periodEl.dataset.list !== key) {
-            this.periodEl.dataset.list = key;
-            this.periodEl.replaceChildren(...list.map(m => {
-                const o = document.createElement("option");
-                o.value = String(m);
-                o.textContent = `${MONTH_NAMES[m % 100 - 1]} ${Math.floor(m / 100)}`;
+        const name = (m: number) => `${MONTH_NAMES[m % 100 - 1]} ${Math.floor(m / 100)}`;
+        if (this.periodMenu.dataset.list !== key) {
+            this.periodMenu.dataset.list = key;
+            this.periodMenu.replaceChildren(...list.map(m => {
+                const o = document.createElement("button");
+                o.type = "button";
+                o.className = "at-period-item";
+                o.setAttribute("role", "option");
+                o.dataset.month = String(m);
+                o.textContent = name(m);
+                o.addEventListener("click", () => {
+                    if (m === this.selectedPeriod) this.togglePeriodMenu(false);
+                    else this.choosePeriod(m);
+                });
                 return o;
             }));
         }
-        this.periodEl.style.display = list.length ? "" : "none";
-        if (this.selectedPeriod !== null) this.periodEl.value = String(this.selectedPeriod);
+        this.periodWrap.style.display = list.length ? "" : "none";
+        this.periodEl.textContent = `${this.selectedPeriod !== null ? name(this.selectedPeriod) : ""} \u25BE`;
+        for (const o of Array.from(this.periodMenu.children) as HTMLElement[]) {
+            const on = o.dataset.month === String(this.selectedPeriod);
+            o.classList.toggle("on", on);
+            o.setAttribute("aria-selected", String(on));
+        }
         this.periodEl.disabled = this.drillCustomer !== null;
+        if (this.periodEl.disabled) this.togglePeriodMenu(false);
         this.periodEl.title = this.drillCustomer !== null ? "Close the customer's months (▴) to change the month" : "Month shown";
         this.panelsEl.style.display = this.historyEnabled() ? "" : "none";
         this.panelsEl.classList.toggle("on", this.showPanels);
@@ -1811,11 +1867,12 @@ export class Visual implements IVisual {
         // v1.22: the open versions get the columns Submitted by and Changed by
         grid.className = focus !== null ? "at-year-grid versions" : "at-year-grid";
         // v1.32: a month's versions without Total WIP, Change and Age split
+        // v1.35: a month's versions as a log, one row per action (narrower: Comment at most 240 px, one By column)
         grid.style.gridTemplateColumns = focus !== null
-            ? "74px minmax(200px, 2fr) minmax(120px, 160px) minmax(130px, 170px)"
+            ? "74px 96px 78px minmax(140px, 240px) minmax(70px, 110px)"
             : "74px 96px 100px minmax(120px, 1.2fr) minmax(160px, 1.5fr) minmax(110px, 140px)";
         // v1.29: Submitted by in its own column (and Changed by in a month's versions)
-        const heads = focus !== null ? ["Month", "Comment", "Submitted by", "Changed by"]
+        const heads = focus !== null ? ["Month", "When", "Action", "Comment", "By"]
             : ["Month", data.label || "Amount", "Change", "Age split", "Comment", "Submitted by"];
         for (const t of heads) {
             const c = document.createElement("div");
@@ -1837,21 +1894,17 @@ export class Visual implements IVisual {
             const texts = textsOf(e.month);
             if (focus === e.month) {
                 // The month as it is now: its text, or "No comment submitted" when it was cleared
+                cell("when").textContent = "Now";
+                cell("act");
                 const com = cell("com");
                 const cur = e.removed ? null : texts[0];
-                if (cur) {
-                    com.appendChild(this.commentText(cur));
-                    cell("who").appendChild(this.whoText(cur.by, cur.at, null));
-                    cell("who").appendChild(this.whoText(cur.end?.by ?? null, cur.end?.at ?? null, cur.end?.kind ?? null));
-                } else {
-                    const none = document.createElement("div");
-                    none.className = "at-year-text none";
-                    none.textContent = "No comment submitted";
-                    com.appendChild(none);
-                    cell("who");
-                    cell("who");
-                }
-                texts.slice(cur ? 1 : 0).forEach(t => this.versionRow(grid, t, e.month, e.month === data.to));
+                const now = document.createElement("div");
+                now.className = "at-year-text" + (cur ? "" : " none");
+                now.textContent = cur ? cur.text : "No comment submitted";
+                com.appendChild(now);
+                cell("who");
+                // v1.35: then what happened, newest first: Submitted, Edited, Removed
+                Visual.commentEvents(texts).forEach(ev => this.eventRow(grid, ev));
                 return;
             }
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "–";
@@ -2041,18 +2094,12 @@ export class Visual implements IVisual {
         b.snapshotDate = picked(dates[dates.length - 1]);
         const dayMonth = (d: Date) => `${MONTH_NAMES[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
         const dmy = (d: Date) => isoDate(d).split("-").reverse().join(".");
-        // Line 1: "Sep 30 → Oct 31" (+2 when more dates are compared)
+        // Line 1: "Sep 30 → Oct 31"
         const line1 = card.querySelector(".at-history-month");
         line1.replaceChildren(document.createTextNode(`${dayMonth(a.snapshotDate)} \u2192 ${dayMonth(b.snapshotDate)}`));
         // ▴ on the first line, level with ▴ by Latest (v1.20.2)
         line1.appendChild(up);
-        if (dates.length > 2) {
-            const more = document.createElement("span");
-            more.className = "at-history-tag";
-            more.textContent = `+${dates.length - 2}`;
-            more.title = "More dates – \u25B4 shows them all";
-            line1.appendChild(more);
-        }
+        // v1.35: no "+2" count for more compared dates (▴ shows them all)
         // Line 2: "Total WIP 30.09.26 → 31.10.26", each date opens a date picker
         const as = card.querySelector(".at-hc-label");
         const pa = this.datePick(dates.length - 2, dates, true), pb = this.datePick(dates.length - 1, dates, true);
@@ -2241,7 +2288,8 @@ export class Visual implements IVisual {
         for (const t of ["Reporting Date", ctx.label || "Amount", "Change", "Age split", ""]) {
             const c = document.createElement("div");
             c.className = "at-year-hd";
-            c.textContent = t;
+            // v1.34.1: the empty header over ✕ is as tall as the others, so its line is level with theirs
+            c.textContent = t || " ";
             grid.appendChild(c);
         }
         [...entries].reverse().forEach((e, k) => {
@@ -2327,19 +2375,22 @@ export class Visual implements IVisual {
     private partToggles(state: { categories: boolean; table: boolean; history: boolean }, redraw: () => void): HTMLElement {
         const box = document.createElement("div");
         box.className = "at-parts";
-        for (const [key, text] of [["categories", "Categories"], ["table", "Table"], ["history", "History"]] as const) {
-            const l = document.createElement("label");
-            const c = document.createElement("input");
-            c.type = "checkbox";
-            c.checked = state[key];
-            c.addEventListener("change", () => {
-                state[key] = c.checked;
+        // v1.36: buttons "Visual 1-3" (on by default) instead of the checkboxes Categories, Table and History
+        for (const [key, text, tip] of [["categories", "Visual 1", "The rows with the age split"], ["table", "Visual 2", "The table with the numbers"],
+            ["history", "Visual 3", "The bar chart"]] as const) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "at-toggle" + (state[key] ? " on" : "");
+            b.textContent = text;
+            b.title = `${tip} (${state[key] ? "click to hide" : "click to show"})`;
+            b.setAttribute("aria-pressed", String(state[key]));
+            b.addEventListener("click", () => {
+                state[key] = !state[key];
                 const y = this.yearEl.scrollTop;
                 redraw();
                 this.yearEl.scrollTop = y;
             });
-            l.append(c, document.createTextNode(text));
-            box.appendChild(l);
+            box.appendChild(b);
         }
         return box;
     }
@@ -2452,50 +2503,46 @@ export class Visual implements IVisual {
     }
 
     /** An earlier comment text under its month (v1.22): its report date under Month; the text, who submitted it and who changed or cleared it. */
-    private versionRow(grid: HTMLElement, t: CommentText, month: number, now: boolean): void {
+    /** v1.35: a month's comment texts (newest first) as actions, newest first: a text was Submitted, or Edited
+     *  from the text before it; a cleared text also gives a Removed action (by whoever cleared it). */
+    private static commentEvents(texts: CommentText[]): CommentEvent[] {
+        const events: CommentEvent[] = [];
+        const old = [...texts].reverse();
+        old.forEach((t, i) => {
+            const edited = i > 0 && old[i - 1].end?.kind === "edited";
+            events.push({ kind: edited ? "edited" : "submitted", text: t.text, by: t.by, at: t.at });
+            if (t.end?.kind === "removed") events.push({ kind: "removed", text: t.text, by: t.end.by, at: t.end.at });
+        });
+        return events.reverse();
+    }
+
+    /** v1.35: one action in a month's versions: when, what, the comment after it (struck through when removed) and who. */
+    private eventRow(grid: HTMLElement, ev: CommentEvent): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
-            c.className = ["at-year-cell", "rev", extra, now && extra === "mon" ? "ind" : ""].filter(Boolean).join(" ");
+            c.className = `at-year-cell rev ${extra}`;
             grid.appendChild(c);
             return c;
         };
-        const d = t.date ?? new Date(Math.floor(month / 100), month % 100, 0);
-        cell("mon").textContent = isoDate(d).split("-").reverse().join(".");
-        cell("com").appendChild(this.commentText(t));
-        cell("who").appendChild(this.whoText(t.by, t.at, null));
-        cell("who").appendChild(this.whoText(t.end?.by ?? null, t.end?.at ?? null, t.end?.kind ?? null));
+        cell("mon");
+        const when = cell("when");
+        if (ev.at) {
+            when.textContent = shortDateTime(ev.at);
+            when.title = dateTimeText(ev.at);
+        }
+        const tag = document.createElement("span");
+        tag.className = `at-ev ${ev.kind}`;
+        tag.textContent = ev.kind === "removed" ? "Removed" : ev.kind === "edited" ? "Edited" : "Submitted";
+        cell("act").appendChild(tag);
+        const text = document.createElement("div");
+        text.className = "at-year-text" + (ev.kind === "removed" ? " gone" : "");
+        text.textContent = ev.text;
+        cell("com").appendChild(text);
+        const who = cell("who");
+        who.textContent = ev.by ? ev.by.split("@")[0] : "";
+        if (ev.by) who.title = ev.by;
     }
 
-    /** A comment text; a cleared one is struck through. */
-    private commentText(t: CommentText): HTMLElement {
-        const div = document.createElement("div");
-        const cleared = t.end?.kind === "removed";
-        div.className = "at-year-text" + (cleared ? " gone" : "");
-        div.textContent = t.text;
-        if (cleared) div.title = `Removed${t.end?.by ? ` by ${t.end.by.split("@")[0]}` : ""}`;
-        return div;
-    }
-
-    /** Submitted by / Changed by: the name ("Edited"/"Removed" after it for Changed by) over the time. */
-    private whoText(by: string | null, at: Date | null, kind: "edited" | "removed" | null): HTMLElement {
-        const div = document.createElement("div");
-        div.className = "at-who";
-        if (!by && !at) return div;
-        const name = document.createElement("b");
-        name.textContent = by ? by.split("@")[0] : "(unknown)";
-        div.appendChild(name);
-        if (kind) {
-            const tag = document.createElement("span");
-            tag.className = `at-ev ${kind}`;
-            tag.textContent = kind === "removed" ? "Removed" : "Edited";
-            div.appendChild(tag);
-        }
-        if (at) {
-            div.append(document.createElement("br"), document.createTextNode(shortDateTime(at)));
-            div.title = `${kind === "removed" ? "Removed" : kind === "edited" ? "Changed" : "Submitted"} ${dateTimeText(at)}`;
-        }
-        return div;
-    }
 
     /** v1.32: a hover column heading: the month, and the date under it ("Nov 26" / "30.11.26"). */
     private static tipName(e: HistoryEntry): string {

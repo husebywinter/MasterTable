@@ -36,9 +36,18 @@
 // v1.23: top right, Selected / All and the month shown
 .at-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; padding-right: 2px; }
 .at-period {
-    font: inherit; color: @text; background: #fff; border: 1px solid @head-border; border-radius: 3px; padding: 2px 4px; cursor: pointer;
+    font: inherit; color: @text; background: #fff; border: 1px solid @head-border; border-radius: 3px; padding: 2px 6px; cursor: pointer; white-space: nowrap;
+    &:hover:not(:disabled) { border-color: @sel; }
     &:disabled { color: #a19f9d; cursor: default; }
 }
+// v1.35: the month list opens right under the button
+.at-period-wrap { position: relative; display: inline-block; }
+.at-period-menu { position: absolute; top: calc(100% + 2px); right: 0; z-index: 60; min-width: 100%; max-height: 240px; overflow-y: auto;
+    background: #fff; border: 1px solid @head-border; border-radius: 3px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14); padding: 2px 0;
+    &[hidden] { display: none; } }
+.at-period-item { display: block; width: 100%; text-align: left; font: inherit; color: @text; background: none; border: 0; padding: 3px 14px 3px 8px; cursor: pointer; white-space: nowrap;
+    &:hover, &:focus { background: #eef4fb; outline: none; }
+    &.on { background: @sel; color: #fff; } }
 // v1.29: the Comment history button next to All / Selected
 .at-toggle { font: inherit; font-size: 12px; border: 1px solid @head-border; border-radius: 3px; background: #fff; color: @muted; padding: 2px 10px; cursor: pointer;
     &:hover { border-color: @sel; }
@@ -504,7 +513,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     display: grid; grid-template-columns: 74px 96px 100px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
     column-gap: 14px; align-items: center;
 }
-.at-year-hd { color: @muted; font-size: 11px; padding: 2px 0; border-bottom: 1px solid @head-border; }
+.at-year-hd { color: @muted; font-size: 11px; padding: 2px 0; border-bottom: 1px solid @head-border; align-self: end; } // v1.34.1: all header lines level
 .at-year-hd:nth-child(2) { text-align: right; }
 // v1.28: compact rows (one line each when the comment is short), so the list, the table and the chart fit better on one page
 .at-year-cell { padding: 2px 0; border-bottom: 1px solid #f3f2f1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
@@ -677,7 +686,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-cmp-table td.com .at-rev-toggle { white-space: nowrap; }
 .at-cmp-table { flex: none; }
 // v1.25: Categories / Table / History, and "‹ All months" in a month's versions
-.at-parts { display: flex; gap: 10px; margin-left: auto; padding-left: 14px; font-size: 11px; color: @muted; font-weight: 400;
+.at-parts { display: flex; gap: 4px; margin-left: auto; padding-left: 14px; font-size: 11px; color: @muted; font-weight: 400;
     label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
     input { margin: 0; } }
 .at-back { font: inherit; font-size: 12px; border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel; cursor: pointer; padding: 1px 8px; white-space: nowrap;
@@ -716,10 +725,16 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-grid.versions .at-year-cell.rev { padding: 6px 0; }
 .at-year-grid.versions .at-year-cell.com { justify-content: flex-start; align-content: center; }
 .at-year-grid.versions .at-year-hd:nth-child(2) { text-align: left; }
+// v1.35: the versions log
+.at-year-grid.versions .at-year-cell.when { color: @muted; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.at-year-grid.versions .at-year-cell.act .at-ev { margin-left: 0; }
+.at-year-grid.versions .at-year-cell.who { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-year-grid.versions .at-year-cell.rev { color: @text; }
 .at-who { font-size: 11px; color: @muted; line-height: 1.35; min-width: 0; b { color: @text; font-weight: 600; } }
 .at-year-cell.com .at-year-text.gone { text-decoration: line-through; color: #a19f9d; font-style: normal; }
 .at-ev { font-size: 10.5px; padding: 0 6px; border-radius: 8px; white-space: nowrap; margin-left: 4px;
-    &.edited { background: #eef4fb; color: @sel; }
+    &.submitted { background: #e8f3ec; color: #2e7d4f; }
+    &.edited { background: #fff4ce; color: #7a5a00; }
     &.removed { background: #fde7e9; color: @error; } }
 
 // v1.27: back as an arrow at the far left of Comment history and Compare dates; the gear top right
