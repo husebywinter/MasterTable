@@ -656,7 +656,19 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }
 .assessment-visual .at-cmp-track li.compare::before, .assessment-visual .at-cmp-track li.compare .at-history-dot { display: none; }
 // v1.33: Reporting Date, Total WIP and Change only as wide as their content
-.at-cmp-grid { grid-template-columns: max-content max-content max-content minmax(160px, 1.5fr) 30px; }
+.at-cmp-grid { grid-template-columns: max-content max-content max-content minmax(160px, 1.5fr); }
+// v1.37: the timeline for the compared dates, above the three visuals
+.at-cmp-tl { position: relative; height: 62px; margin: 2px 14px 10px; user-select: none; touch-action: none; }
+.at-cmp-tl-line { position: absolute; left: 0; right: 0; top: 32px; height: 4px; background: #edebe9; border-radius: 2px; cursor: copy;
+    &::before { content: ""; position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; } }
+.at-cmp-tl-tick { position: absolute; top: 30px; width: 1px; height: 8px; background: #c8c6c4; pointer-events: none; }
+.at-cmp-tl-month { position: absolute; top: 42px; font-size: 10.5px; color: #a19f9d; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.at-cmp-tl-label { position: absolute; top: 12px; font-size: 11px; font-weight: 600; color: @sel; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+    &.up { top: 0; } }
+.at-cmp-tl-dot { position: absolute; top: 26px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: @sel; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px @sel; transform: translateX(-50%); cursor: grab; z-index: 1;
+    &:focus-visible { outline: none; box-shadow: 0 0 0 1px @sel, 0 0 0 4px rgba(43, 108, 176, 0.25); }
+    &.drag { cursor: grabbing; box-shadow: 0 0 0 1px @sel, 0 0 0 5px rgba(43, 108, 176, 0.2); } }
 .at-cmp-grid .at-year-cell.num { padding-left: 8px; }
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards

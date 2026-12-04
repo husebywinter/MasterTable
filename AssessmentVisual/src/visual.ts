@@ -2279,17 +2279,18 @@ export class Visual implements IVisual {
         head.append(down, title, who);
         head.append(this.partToggles(this.cmpShow, () => this.renderYear()));
         el.appendChild(head);
+        // v1.37: the dates are picked on a timeline above the three visuals
+        el.appendChild(this.compareTimeline(dates, this.compareRange(ctx.latest)));
 
         const n = this.barSegmentCount();
         const negMax = Math.max(0, ...entries.map(e => -Math.min(Visual.netValue(e.details) ?? 0, 0)));
         const posMax = Math.max(1, ...entries.map(e => Visual.bucketSum(e.details, n) || Math.max(e.amount ?? 0, 0)));
         const grid = document.createElement("div");
         grid.className = "at-year-grid at-cmp-grid";
-        for (const t of ["Reporting Date", ctx.label || "Amount", "Change", "Age split", ""]) {
+        for (const t of ["Reporting Date", ctx.label || "Amount", "Change", "Age split"]) {
             const c = document.createElement("div");
             c.className = "at-year-hd";
-            // v1.34.1: the empty header over ✕ is as tall as the others, so its line is level with theirs
-            c.textContent = t || " ";
+            c.textContent = t;
             grid.appendChild(c);
         }
         [...entries].reverse().forEach((e, k) => {
@@ -2300,9 +2301,10 @@ export class Visual implements IVisual {
                 grid.appendChild(c);
                 return c;
             };
-            const pick = this.datePick(dates.length - 1 - k, dates, false);
-            pick.title = this.compareNote(e, iso);
-            cell("mon").appendChild(pick);
+            // v1.37: the date as text (it is changed on the timeline)
+            const mon = cell("mon");
+            mon.textContent = iso.split("-").reverse().join(".");
+            mon.title = this.compareNote(e, iso);
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "\u2013";
             const chg = cell("chg");
             if (e.delta && e.amount !== null) {
@@ -2318,20 +2320,6 @@ export class Visual implements IVisual {
                 pe ? { names: [Visual.tipNameOf(iso), Visual.tipNameOf(dates[pi])], details: pe.details, amount: pe.amount } : undefined);
             const barCell = cell("bar");
             if (bar) barCell.appendChild(bar);
-            const rm = cell("com");
-            if (dates.length > 2) {
-                const x = document.createElement("button");
-                x.type = "button";
-                x.className = "at-diag-close";
-                x.textContent = "\u2715";
-                x.title = "Remove the date";
-                x.setAttribute("aria-label", x.title);
-                x.addEventListener("click", () => {
-                    this.compareDates = dates.filter((_, n) => n !== dates.length - 1 - k);
-                    this.renderHistory();
-                });
-                rm.appendChild(x);
-            }
         });
         // v1.28: the rows and the table on the left, the chart on the right when there is room (else under them)
         const body = document.createElement("div");
@@ -2344,18 +2332,6 @@ export class Visual implements IVisual {
         // v1.33: where Age split starts (the first three columns take only the room they need)
         const ageHd = grid.isConnected ? grid.children[3] as HTMLElement | undefined : undefined;
         const off = ageHd ? Math.max(0, Math.round(ageHd.getBoundingClientRect().left - grid.getBoundingClientRect().left)) : 0;
-        // + Add date: the last day of the month before the oldest date
-        const add = document.createElement("button");
-        add.type = "button";
-        add.className = "at-cmp-add";
-        add.textContent = "+ Add date";
-        add.addEventListener("click", () => {
-            const first = dates[0];
-            const d = new Date(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1, 0);
-            this.compareDates = [isoDate(d), ...dates];
-            this.renderHistory();
-        });
-        main.appendChild(add);
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
             main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
@@ -2369,6 +2345,114 @@ export class Visual implements IVisual {
             el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`), dates.map(d => Visual.tipNameOf(d)));
         }
+    }
+
+    /**
+     * v1.37: the compared dates on a timeline (the rolling 14 months up to today). A dot is a date: drag it to move
+     * the date (arrow keys: a day, Shift: a month), click on the line to add a date, double-click (or Delete) removes it.
+     */
+    private compareTimeline(dates: string[], range: { min: string; max: string }): HTMLElement {
+        const toDate = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+        const from = toDate(range.min);
+        const dayNo = (iso: string) => Math.round((toDate(iso).getTime() - from.getTime()) / 864e5);
+        const span = Math.max(1, dayNo(range.max));
+        const isoOf = (n: number) => isoDate(new Date(from.getFullYear(), from.getMonth(), from.getDate() + Math.min(span, Math.max(0, n))));
+        const pct = (iso: string) => `${dayNo(iso) / span * 100}%`;
+        const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(2, 4)}`;
+        const box = document.createElement("div");
+        box.className = "at-cmp-tl";
+        const line = document.createElement("div");
+        line.className = "at-cmp-tl-line";
+        line.title = "Click to add a date";
+        box.appendChild(line);
+        const dayAt = (x: number) => {
+            const r = line.getBoundingClientRect();
+            return isoOf(Math.round((x - r.left) / Math.max(1, r.width) * span));
+        };
+        const save = (next: string[]) => {
+            this.compareDates = next;
+            this.renderHistory();
+        };
+        line.addEventListener("click", ev => save([...dates, dayAt(ev.clientX)]));
+        // A tick for each month, the name on every month (every second when there are many)
+        let months = 0;
+        for (let d = new Date(from.getFullYear(), from.getMonth(), 1); isoDate(d) <= range.max; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+            const iso = isoDate(d);
+            const tick = document.createElement("span");
+            tick.className = "at-cmp-tl-tick";
+            tick.style.left = pct(iso);
+            box.appendChild(tick);
+            if (months % 2 === 0) {
+                const lab = document.createElement("span");
+                lab.className = "at-cmp-tl-month";
+                lab.style.left = pct(iso);
+                lab.textContent = `${MONTH_NAMES[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`;
+                box.appendChild(lab);
+            }
+            months++;
+        }
+        // The dates: labels above the line (a label close to the one before it goes a step higher)
+        let lastPct = -100, raised = false;
+        dates.forEach((iso, i) => {
+            const p = dayNo(iso) / span * 100;
+            raised = p - lastPct < 7 ? !raised : false;
+            lastPct = p;
+            const lab = document.createElement("span");
+            lab.className = "at-cmp-tl-label" + (raised ? " up" : "");
+            lab.style.left = pct(iso);
+            lab.textContent = short(iso);
+            const dot = document.createElement("span");
+            dot.className = "at-cmp-tl-dot";
+            dot.style.left = pct(iso);
+            dot.tabIndex = 0;
+            dot.setAttribute("role", "slider");
+            dot.setAttribute("aria-valuetext", iso.split("-").reverse().join("."));
+            dot.title = `${iso.split("-").reverse().join(".")} \u2013 drag to move (arrow keys: a day), double-click to remove`;
+            const others = () => dates.filter((_, n) => n !== i);
+            const move = (to: string) => {
+                dot.style.left = lab.style.left = pct(to);
+                lab.textContent = short(to);
+            };
+            dot.addEventListener("pointerdown", ev => {
+                ev.preventDefault();
+                dot.setPointerCapture(ev.pointerId);
+                dot.classList.add("drag");
+                let to = iso;
+                const onMove = (e: PointerEvent) => {
+                    to = dayAt(e.clientX);
+                    move(to);
+                };
+                const onUp = () => {
+                    dot.removeEventListener("pointermove", onMove);
+                    dot.removeEventListener("pointerup", onUp);
+                    dot.classList.remove("drag");
+                    if (to !== iso) save([...others(), to]);
+                };
+                dot.addEventListener("pointermove", onMove);
+                dot.addEventListener("pointerup", onUp);
+            });
+            dot.addEventListener("dblclick", () => {
+                if (dates.length > 2) save(others());
+                else this.setStatus("Compare needs at least two dates.", true);
+            });
+            dot.addEventListener("keydown", ev => {
+                const step = ev.key === "ArrowLeft" ? -1 : ev.key === "ArrowRight" ? 1 : 0;
+                if (step) {
+                    ev.preventDefault();
+                    const d = toDate(iso);
+                    const to = ev.shiftKey ? isoDate(new Date(d.getFullYear(), d.getMonth() + step, d.getDate())) : isoOf(dayNo(iso) + step);
+                    const clamped = to < range.min ? range.min : to > range.max ? range.max : to;
+                    save([...others(), clamped]);
+                    const again = this.yearEl.querySelectorAll<HTMLElement>(".at-cmp-tl-dot");
+                    Array.from(again).find(x => x.getAttribute("aria-valuetext") === clamped.split("-").reverse().join("."))?.focus();
+                } else if ((ev.key === "Delete" || ev.key === "Backspace") && dates.length > 2) {
+                    ev.preventDefault();
+                    save(others());
+                }
+            });
+            box.append(lab, dot);
+        });
+        return box;
     }
 
     /** v1.25: the checkboxes Categories (the rows with the age split), Table and History (the chart); all on by default. */
