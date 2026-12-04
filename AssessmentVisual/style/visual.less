@@ -646,7 +646,9 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-compare .at-history-head .at-diag-close { margin-left: auto; }
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }
 .assessment-visual .at-cmp-track li.compare::before, .assessment-visual .at-cmp-track li.compare .at-history-dot { display: none; }
-.at-cmp-grid { grid-template-columns: 130px 96px 100px minmax(160px, 1.5fr) 30px; }
+// v1.33: Reporting Date, Total WIP and Change only as wide as their content
+.at-cmp-grid { grid-template-columns: max-content max-content max-content minmax(160px, 1.5fr) 30px; }
+.at-cmp-grid .at-year-cell.num { padding-left: 8px; }
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
@@ -670,6 +672,9 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     td.com.none { color: @muted; font-style: italic; }
 }
 .at-cmp-table-wrap.aligned { display: block; .at-cmp-table { min-width: 520px; } }
+// v1.34: the versions link in the table; no age split legend; arrow, title and checkboxes on one line
+.at-year-head { align-items: center; }
+.at-cmp-table td.com .at-rev-toggle { white-space: nowrap; }
 .at-cmp-table { flex: none; }
 // v1.25: Categories / Table / History, and "‹ All months" in a month's versions
 .at-parts { display: flex; gap: 10px; margin-left: auto; padding-left: 14px; font-size: 11px; color: @muted; font-weight: 400;

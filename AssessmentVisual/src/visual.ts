@@ -107,6 +107,8 @@ export class Visual implements IVisual {
     private valueView: "selected" | "all" = "all";
     /** v1.29: the Comment history button (Compare and Comment history under the table); off at the start. */
     private showPanels = false;
+    /** v1.33: the button's state before ▾ on a customer turned it off; ▴ brings it back. */
+    private panelsBeforeDrill = false;
     private readonly panelsEl: HTMLButtonElement;
     /** v1.29: the months with values (the month picker leaves out e.g. Dec 26 before it has numbers). */
     private filledPeriods: number[] = [];
@@ -650,9 +652,12 @@ export class Visual implements IVisual {
         this.drillCustomer = this.drillCustomer === null ? customer : null;
         // v1.32: expanding a customer turns the Comment history button off
         if (this.drillCustomer !== null) {
+            this.panelsBeforeDrill = this.showPanels;
             this.showPanels = false;
             this.yearOpen = false;
             this.compareListOpen = false;
+        } else {
+            this.showPanels = this.panelsBeforeDrill;
         }
         // ▾ also opens the customer's Comment history (v1.17.2); it stays open on ▴
         if (this.drillCustomer !== null && this.historyEnabled() && this.historyCustomer !== customer) {
@@ -743,6 +748,14 @@ export class Visual implements IVisual {
         };
         const part = idx.shown.slice(from, to).map((i, n) => ({ i, n })).sort((a, b) => rank(a.i) - rank(b.i) || a.n - b.n).map(x => x.i);
         idx.shown.splice(from, part.length, ...part);
+    }
+
+    /** v1.34: where a value goes in the tables: age buckets, Gross WIP, other values, Net On Account. */
+    private static valueRank(name: string): number {
+        if (Visual.isBucket(name)) return 0;
+        if (/gross|brutto/i.test(name)) return 1;
+        if (Visual.isNet(name)) return 3;
+        return 2;
     }
 
     /** An age bucket by its name ("0-30 Days", "91+"). */
@@ -1756,10 +1769,8 @@ export class Visual implements IVisual {
             else this.yearOpen = false;
             this.renderYear();
         });
-        // v1.29: the back arrow on its own line above the title
-        const br = document.createElement("div");
-        br.className = "at-head-break";
-        head.append(down, br, title, who);
+        // v1.34: the back arrow beside the title, the checkboxes and the gear on the same line
+        head.append(down, title, who);
         const n = this.barSegmentCount();
         // v1.22: a month's comment texts (newest first): who submitted each one, and who later changed
         // (Edited) or cleared (Removed) it. A clearing is the end of the text it removed, not a row of its own.
@@ -1789,11 +1800,12 @@ export class Visual implements IVisual {
             down.title = "Back to all months (Esc)";
             down.setAttribute("aria-label", down.title);
         }
-        const legend = this.ageLegend(data.entries.find(e => e.details.length)?.details ?? [], data.label);
-        if (legend) head.appendChild(legend);
-        // v1.25: the checkboxes in the top right corner; v1.27: the gear right of them
-        head.append(this.partToggles(this.yearShow, () => this.renderYear()));
-        if (this.hasRevisionsField) head.appendChild(this.historySettings());
+        // v1.25: the checkboxes in the top right corner; v1.27: the gear right of them.
+        // v1.34: not in a month's versions; the legend is under the chart (bottom right)
+        if (focus === null) {
+            head.append(this.partToggles(this.yearShow, () => this.renderYear()));
+            if (this.hasRevisionsField) head.appendChild(this.historySettings());
+        }
         el.appendChild(head);
         const grid = document.createElement("div");
         // v1.22: the open versions get the columns Submitted by and Changed by
@@ -1888,7 +1900,15 @@ export class Visual implements IVisual {
         if (this.yearShow.table && focus === null) {
             const comments = data.entries.map(e => e.removed || e.noComment ? null : e.comment ?? null);
             const table = this.compareTable(data.entries.map(e => ({ label: longMonth(e.month) })), data.entries, data.label, "Month", 0, comments,
-                data.entries.map(e => Visual.submittedText(e)));
+                data.entries.map(e => Visual.submittedText(e)), data.entries.map(e => ({
+                    count: olderOf(e.month),
+                    open: () => {
+                        this.openRevMonths.clear();
+                        this.openRevMonths.add(e.month);
+                        this.renderYear();
+                        el.scrollTop = 0;
+                    }
+                })));
             el.appendChild(table);
             // Comment and Submitted by start where the list's columns start (the text after the cell padding)
             const hd = grid.isConnected ? grid.children[4] as HTMLElement | undefined : undefined;
@@ -2209,11 +2229,7 @@ export class Visual implements IVisual {
             this.compareListOpen = false;
             this.renderYear();
         });
-        const br = document.createElement("div");
-        br.className = "at-head-break";
-        head.append(down, br, title, who);
-        const legend = this.ageLegend(entries.find(e => e.details.length)?.details ?? [], ctx.label);
-        if (legend) head.appendChild(legend);
+        head.append(down, title, who);
         head.append(this.partToggles(this.cmpShow, () => this.renderYear()));
         el.appendChild(head);
 
@@ -2277,6 +2293,9 @@ export class Visual implements IVisual {
         body.appendChild(main);
         el.appendChild(body);
         if (this.cmpShow.categories) main.appendChild(grid);
+        // v1.33: where Age split starts (the first three columns take only the room they need)
+        const ageHd = grid.isConnected ? grid.children[3] as HTMLElement | undefined : undefined;
+        const off = ageHd ? Math.max(0, Math.round(ageHd.getBoundingClientRect().left - grid.getBoundingClientRect().left)) : 0;
         // + Add date: the last day of the month before the oldest date
         const add = document.createElement("button");
         add.type = "button";
@@ -2292,13 +2311,13 @@ export class Visual implements IVisual {
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
             main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
-                "Reporting Date", this.cmpShow.categories ? 368 : 0));
+                "Reporting Date", off));
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
             // v1.29: the chart at the bottom; v1.30: it starts where Age split and the table start
             chart.className = "at-year-chart";
-            if (this.cmpShow.categories) chart.style.paddingLeft = "368px";
+            if (off) chart.style.paddingLeft = `${off}px`;
             el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`), dates.map(d => Visual.tipNameOf(d)));
         }
@@ -2331,7 +2350,7 @@ export class Visual implements IVisual {
      * before under each value; with more than two dates a last row with the change from the first to the last date.
      */
     private compareTable(rows: Array<{ label: string; title?: string }>, entries: HistoryEntry[], label: string, first: string, offset: number,
-        comments?: Array<string | null>, submitted?: string[]): HTMLElement {
+        comments?: Array<string | null>, submitted?: string[], versions?: Array<{ count: number; open: () => void }>): HTMLElement {
         const wrap = document.createElement("div");
         // v1.26: with comments (Comment history) the table spans the width, Month and Total WIP as wide as in the list.
         // v1.29: Compare dates: the table always starts under Age split (the columns share the width there)
@@ -2339,10 +2358,12 @@ export class Visual implements IVisual {
         if (offset > 0 && !comments) wrap.style.paddingLeft = `${offset}px`;
         const t = document.createElement("table");
         t.className = "at-cmp-table";
-        const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))));
+        // v1.34: the same order as the main table: age buckets, Gross WIP, other values, Net On Account, Total WIP last
+        const labels = Array.from(new Set(entries.flatMap(e => e.details.map(d => d.label))))
+            .map((l, n) => ({ l, n })).sort((a, b) => Visual.valueRank(a.l) - Visual.valueRank(b.l) || a.n - b.n).map(x => x.l);
         const cols: Array<{ name: string; value: (e: HistoryEntry) => number | null; main?: boolean }> = [
-            { name: label || "Amount", value: e => e.amount, main: true },
-            ...labels.map(l => ({ name: l, value: (e: HistoryEntry) => e.details.find(d => d.label === l)?.value ?? null }))
+            ...labels.map(l => ({ name: l, value: (e: HistoryEntry) => e.details.find(d => d.label === l)?.value ?? null })),
+            { name: label || "Amount", value: e => e.amount, main: true }
         ];
         const head = t.createTHead().insertRow();
         const th = (text: string, cls = "") => {
@@ -2358,8 +2379,8 @@ export class Visual implements IVisual {
             const cg = t.appendChild(document.createElement("colgroup"));
             const col = (cls: string) => { const c = document.createElement("col"); c.className = cls; cg.appendChild(c); };
             col("c-first");
-            col("c-main");
             labels.forEach(() => col(""));
+            col("");
             col("c-com");
             if (submitted) col("c-by");
         }
@@ -2395,6 +2416,15 @@ export class Visual implements IVisual {
                 const td = tr.insertCell();
                 td.className = "com" + (comments[k] === null ? " none" : "");
                 td.textContent = comments[k] ?? "No comment submitted";
+                const v = versions?.[k];
+                if (v && v.count > 0) {
+                    const tog = document.createElement("button");
+                    tog.type = "button";
+                    tog.className = "at-rev-toggle";
+                    tog.textContent = `${v.count} earlier version${v.count === 1 ? "" : "s"} \u25B8`;
+                    tog.addEventListener("click", v.open);
+                    td.append(" ", tog);
+                }
             }
             if (submitted) {
                 const td = tr.insertCell();
@@ -2482,6 +2512,8 @@ export class Visual implements IVisual {
 
     /** v1.29: "ola · 4 Dec, 13:22" (or "removed …") for the Submitted by column; empty without a comment. */
     private static submittedText(e: HistoryEntry): string {
+        // v1.34: a month without a comment (also a cleared one) has nothing in Submitted by
+        if (e.removed || e.noComment) return "";
         const parts: string[] = [];
         if (e.by) parts.push(e.by.split("@")[0]);
         if (e.at) parts.push(`${e.removed ? "removed " : ""}${shortDateTime(e.at)}`);
@@ -2606,6 +2638,9 @@ export class Visual implements IVisual {
         const y = (v: number) => top + (hi - v) / (hi - lo) * plotH;
         // v1.32: at most 150 px a column, so with few dates the first bar starts near the left edge
         const step = Math.min((W - padL - padR) / pts.length, 150);
+        // v1.33: with few columns (capped) the first bar starts at the left edge instead of in the middle of its column
+        const capped = step < (W - padL - padR) / pts.length;
+        const xAt = (i: number) => padL + step * i + (capped ? Math.min(step / 2, 30) : step / 2);
         const bw = Math.min(46, step * 0.62);
         const svg = document.createElementNS(ns, "svg");
         svg.setAttribute("width", String(W));
@@ -2626,7 +2661,7 @@ export class Visual implements IVisual {
         el("line", { x1: padL, x2: W - padR, y1: y(0), y2: y(0), stroke: "#c8c6c4", "stroke-width": 1 });
         const linePts: string[] = [];
         pts.forEach((p, i) => {
-            const cx = padL + step * i + step / 2, x = cx - bw / 2;
+            const cx = xAt(i), x = cx - bw / 2;
             let acc = 0;
             p.buckets.forEach((v, j) => {
                 if (v <= 0) return;
@@ -2654,7 +2689,7 @@ export class Visual implements IVisual {
         if (linePts.length > 1) el("polyline", { points: linePts.join(" "), fill: "none", stroke: "#252423", "stroke-width": 1.6, "stroke-dasharray": "4 3" });
         pts.forEach((p, i) => {
             if (p.amount === null) return;
-            const cx = padL + step * i + step / 2, cy = y(p.amount);
+            const cx = xAt(i), cy = y(p.amount);
             el("circle", { cx, cy, r: 3, fill: "#252423" });
             // The label above the bar (not inside a bucket when the buckets reach higher than the amount)
             const barTop = y(Math.max(p.buckets.reduce((s, v) => s + v, 0), p.amount));
