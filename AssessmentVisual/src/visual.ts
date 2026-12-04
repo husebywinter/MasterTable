@@ -671,14 +671,14 @@ export class Visual implements IVisual {
         });
     }
 
-    /** v1.23: the numbers in the order Gross WIP, the age buckets, other Detail values, Net On Account, Total WIP. */
+    /** v1.23: the numbers in the order the age buckets, Gross WIP (v1.24.1), other Detail values, Net On Account, Total WIP. */
     private static orderValues(idx: ColumnIndex, cols: DataViewMetadataColumn[]): void {
         const from = idx.labelCount, to = idx.shown.length - idx.afterComment.length;
         const rank = (i: number) => {
             const name = cols[i].displayName;
             if (cols[i].roles?.values) return 4;
-            if (/gross|brutto/i.test(name) && !Visual.isBucket(name)) return 0;
-            if (Visual.isBucket(name)) return 1;
+            if (Visual.isBucket(name)) return 0;
+            if (/gross|brutto/i.test(name)) return 1;
             if (Visual.isNet(name)) return 3;
             return 2;
         };
