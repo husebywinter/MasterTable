@@ -151,7 +151,7 @@ table.at-table {
     min-width: 100%;
 
     th, td {
-        padding: 2px 8px;
+        padding: 2px 6px;
         border-bottom: 1px solid @border;
         background: #fff;
         box-sizing: border-box;
@@ -177,7 +177,7 @@ table.at-table {
     // Long headers wrap over two lines (the values below stay on one line)
     // v1.24: never more than three lines (wide enough for "Gross WIP" on one line; the rest is cut)
     .h-label { display: inline-block; max-width: 9em; white-space: normal; line-height: 1.2; max-height: 3.6em; overflow: hidden; vertical-align: bottom; }
-    .h-num .h-label { min-width: 5.5em; }
+    .h-num .h-label { min-width: 4.5em; }
     // v1.25: Month narrow; the customer columns can be dragged wider (handle on the right edge of the header)
     .h-month, .c-month { padding-left: 4px; padding-right: 4px; }
     .h-resize { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 3;
@@ -188,9 +188,10 @@ table.at-table {
     .h-detail { font-weight: 400; }
     .c-after { color: @muted; }
     .h-category { min-width: 150px; border-left: 1px solid @head-border; }
-    .h-comment { width: 100%; min-width: 220px; }
+    .h-comment { width: 100%; min-width: 160px; }
 
-    .c-text { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+    // v1.30: narrower by default (drag the header edge for more)
+    .c-text { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
     .c-num { text-align: right; }
     .c-category { border-left: 1px solid @head-border; padding: 1px 4px; }
     .c-comment { padding: 1px 4px; }
@@ -204,7 +205,7 @@ table.at-table {
     .c-comment textarea {
         display: block;
         width: 100%;
-        min-width: 200px;
+        min-width: 150px;
         height: 22px;
         min-height: 22px;
         line-height: 18px;
@@ -552,6 +553,9 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-pos { border-left: 1px solid #a19f9d; padding-left: 1px; height: 16px; display: flex; align-items: center; }
 .at-year-pos .at-year-fill { border-radius: 0 3px 3px 0; }
 .at-year-chart { margin-top: 12px; border-top: 1px solid @head-border; padding-top: 6px; svg { display: block; } }
+// v1.30: a dashed line between the list, the table and the chart in Comment history and Compare dates
+.at-year .at-cmp-table-wrap { border-top: 1px dashed #c8c6c4; margin-top: 14px; padding-top: 10px; }
+.at-year .at-year-chart { border-top: 1px dashed #c8c6c4; margin-top: 14px; padding-top: 10px; }
 // v1.28: Compare dates: the chart right of the rows and the table when there is room
 .at-cmp-body { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 24px; }
 .at-cmp-main { flex: 1 1 560px; min-width: 0; }

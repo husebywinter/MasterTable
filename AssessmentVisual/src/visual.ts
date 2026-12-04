@@ -637,7 +637,8 @@ export class Visual implements IVisual {
         // A month without data keeps the customer's columns (and the customer's history), nothing else
         const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history, idx.revisions]);
         const blank = template.map((v, i) => keep.has(i) ? v : null);
-        const last = Math.max(span.current, monthKey(new Date()));
+        // v1.30: up to the chosen month (no empty months after it)
+        const last = span.current;
         for (let m = span.from; m <= last; m = addMonths(m, 1)) if (!byMonth.has(m)) byMonth.set(m, blank);
         const list = Array.from(byMonth.keys()).sort((a, b) => b - a);
         return { rows: list.map(m => byMonth.get(m)), months: list };
@@ -1317,7 +1318,8 @@ export class Visual implements IVisual {
         // The month before the window is read but not shown: it gives the oldest month its change and its
         // "month before" bar (v1.17.3)
         const hiddenBefore = (e: HistoryEntry) => !!span && !!e.noComment && e.month < span.from;
-        const build = (hideRemoved: boolean) => buildAll(hideRemoved).filter(e => !hiddenBefore(e));
+        // v1.30: no months after the month chosen top right (e.g. no Dec 26 when Nov 26 is chosen)
+        const build = (hideRemoved: boolean) => buildAll(hideRemoved).filter(e => !hiddenBefore(e) && !e.future);
         // The timeline under the table never shows the history (cleared comments); only the year list does,
         // with "Show comment history"
         const entries = build(true);
@@ -2277,8 +2279,9 @@ export class Visual implements IVisual {
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
-            // v1.29: the chart at the bottom (no longer top right)
+            // v1.29: the chart at the bottom (no longer top right); v1.30: it starts where Age split and the table start
             chart.className = "at-year-chart";
+            if (this.cmpShow.categories) chart.style.paddingLeft = "368px";
             el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`));
         }
@@ -2567,7 +2570,8 @@ export class Visual implements IVisual {
         }));
         if (!pts.some(p => p.buckets.some(v => v > 0) || p.net < 0 || p.amount !== null)) return;
         const ns = "http://www.w3.org/2000/svg";
-        const W = Math.max(320, box.clientWidth || 640), H = 210;
+        const padX = parseFloat(getComputedStyle(box).paddingLeft) || 0;
+        const W = Math.max(240, (box.clientWidth || 640) - padX), H = 210;
         const padL = 8, padR = 8, top = 22, bottom = 34;
         const hi = Math.max(1, ...pts.map(p => Math.max(p.buckets.reduce((s, v) => s + v, 0), p.amount ?? 0)));
         const lo = Math.min(0, ...pts.map(p => Math.min(p.net, p.amount ?? 0)));
