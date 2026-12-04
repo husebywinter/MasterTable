@@ -56,6 +56,15 @@ function shortDateTime(d: Date): string {
     return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}${year}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** A comment text in a month's versions (v1.22): who submitted it, and who changed or cleared it (null while it stands). */
+interface CommentText {
+    text: string;
+    by: string | null;
+    at: Date | null;
+    date: Date | null;
+    end: { by: string | null; at: Date | null; kind: "edited" | "removed" } | null;
+}
+
 interface ColumnIndex {
     keys: number[];
     shown: number[];
@@ -1600,21 +1609,36 @@ export class Visual implements IVisual {
         el.appendChild(head);
 
         const n = this.barSegmentCount();
-        // Earlier versions per month (newest first; the first is the one shown on the month row)
-        const earlier = (m: number) => (data.revisions.get(m) ?? []).slice(1);
+        // v1.22: a month's comment texts (newest first): who submitted each one, and who later changed
+        // (Edited) or cleared (Removed) it. A clearing is the end of the text it removed, not a row of its own.
+        const textsOf = (m: number): CommentText[] => {
+            const out: CommentText[] = [];
+            for (const r of [...(data.revisions.get(m) ?? [])].reverse()) {
+                const last = out[out.length - 1];
+                if (r.removed) {
+                    if (last && !last.end) last.end = { by: r.by, at: r.at, kind: "removed" };
+                    continue;
+                }
+                if (last && !last.end) last.end = { by: r.by, at: r.at, kind: "edited" };
+                out.push({ text: [r.category, r.comment].filter(Boolean).join(" \u2013 "), by: r.by, at: r.at, date: r.snapshotDate, end: null });
+            }
+            return out.reverse();
+        };
         // One scale for every row: Net On Account left of zero, the age buckets right of it
         const negMax = Math.max(0, ...data.entries.map(e => -Math.min(Visual.netValue(e.details) ?? 0, 0)));
         const posMax = Math.max(1, ...data.entries.map(e => Visual.bucketSum(e.details, n) || Math.max(e.amount ?? 0, 0)));
+        // v1.21: with a month's earlier versions open, only that month is shown (like ▾ on a customer)
+        const focus = [...this.openRevMonths].find(m => textsOf(m).length > 1 && data.entries.some(e => e.month === m)) ?? null;
         const grid = document.createElement("div");
-        grid.className = "at-year-grid";
-        for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment"]) {
+        // v1.22: the open versions get the columns Submitted by and Changed by
+        grid.className = focus !== null ? "at-year-grid versions" : "at-year-grid";
+        if (focus !== null) grid.style.gridTemplateColumns = "74px 96px 100px minmax(100px, 1fr) minmax(180px, 1.5fr) 110px 150px";
+        for (const t of ["Month", data.label || "Amount", "Change", "Age split", "Comment"].concat(focus !== null ? ["Submitted by", "Changed by"] : [])) {
             const c = document.createElement("div");
             c.className = "at-year-hd";
             c.textContent = t;
             grid.appendChild(c);
         }
-        // v1.21: with a month's earlier versions open, only that month is shown (like ▾ on a customer)
-        const focus = [...this.openRevMonths].find(m => earlier(m).length && data.entries.some(e => e.month === m)) ?? null;
         const rows = [...data.entries].reverse().filter(e => focus === null || e.month === focus);
         rows.forEach(e => {
             const cls = (extra: string) => ["at-year-cell", extra, e.month === data.to ? "now" : "", e.noComment ? "rep" : "",
@@ -1640,27 +1664,35 @@ export class Visual implements IVisual {
             const bar = this.scaledAgeBar(e.details, e.amount, negMax, posMax, data.label);
             if (bar) barCell.appendChild(bar);
             const com = cell("com");
+            const texts = textsOf(e.month);
+            if (focus === e.month) {
+                // The month's newest text (struck through when cleared), who submitted it and who changed it
+                const cur = texts[0];
+                com.appendChild(this.commentText(cur));
+                cell("who").appendChild(this.whoText(cur.by, cur.at, null));
+                cell("who").appendChild(this.whoText(cur.end?.by ?? null, cur.end?.at ?? null, cur.end?.kind ?? null));
+            }
             const text = document.createElement("div");
             text.className = "at-year-text";
             text.textContent = e.removed ? "Comment removed" : e.noComment ? "No comment submitted" : e.comment ?? "";
-            com.appendChild(text);
+            if (focus !== e.month) com.appendChild(text);
             const foot: string[] = [];
             if (e.by) foot.push(e.by.split("@")[0]);
             if (e.at) foot.push(`${e.removed ? "removed" : "submitted"} ${shortDateTime(e.at)}`);
-            if (foot.length) {
+            if (foot.length && focus !== e.month) {
                 const f = document.createElement("div");
                 f.className = "at-year-foot";
                 f.textContent = foot.join(" · ");
                 com.appendChild(f);
             }
             // "3 earlier versions ▸" unfolds the month's earlier versions under it
-            const older = earlier(e.month);
-            if (!older.length) return;
+            const older = texts.length - 1;
+            if (older < 1) return;
             const open = this.openRevMonths.has(e.month);
             const tog = document.createElement("button");
             tog.type = "button";
             tog.className = "at-rev-toggle";
-            const versions = `${older.length} earlier version${older.length === 1 ? "" : "s"}`;
+            const versions = `${older} earlier version${older === 1 ? "" : "s"}`;
             tog.textContent = open ? `▾ Hide ${versions}` : `${versions} ▸`;
             tog.setAttribute("aria-expanded", String(open));
             tog.addEventListener("click", () => {
@@ -1672,7 +1704,7 @@ export class Visual implements IVisual {
                 el.scrollTop = y;
             });
             com.appendChild(tog);
-            if (open) older.forEach(r => this.revisionRow(grid, r, e.month, e.month === data.to));
+            if (open) texts.slice(1).forEach(t => this.versionRow(grid, t, e.month, e.month === data.to));
         });
         el.appendChild(grid);
 
@@ -2128,34 +2160,53 @@ export class Visual implements IVisual {
         return wrap;
     }
 
-    /** An earlier version under its month (v1.21: one low row; the date under Month, the comment and who/when under Comment). */
-    private revisionRow(grid: HTMLElement, r: Revision, month: number, now: boolean): void {
+    /** An earlier comment text under its month (v1.22): its report date under Month; the text, who submitted it and who changed or cleared it. */
+    private versionRow(grid: HTMLElement, t: CommentText, month: number, now: boolean): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
-            c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : "", now && extra === "mon" ? "ind" : ""].filter(Boolean).join(" ");
+            c.className = ["at-year-cell", "rev", extra, now && extra === "mon" ? "ind" : ""].filter(Boolean).join(" ");
             grid.appendChild(c);
             return c;
         };
-        // v1.18: the date the version belongs to (its report date; else the month's last day); submitted on the right
-        const d = r.snapshotDate ?? new Date(Math.floor(month / 100), month % 100, 0);
+        const d = t.date ?? new Date(Math.floor(month / 100), month % 100, 0);
         cell("mon").textContent = isoDate(d).split("-").reverse().join(".");
         cell("num");
         cell("chg");
-        cell("bar");   // no age split on an earlier version
-        const com = cell("com");
-        const text = document.createElement("div");
-        text.className = "at-year-text";
-        text.textContent = r.removed ? "Comment removed" : [r.category, r.comment].filter(Boolean).join(" – ");
-        com.appendChild(text);
-        const f = document.createElement("div");
-        f.className = "at-year-foot at-rev-right";
-        f.textContent = [r.by ? r.by.split("@")[0] : r.removed ? "(unknown)" : "", r.at ? shortDateTime(r.at) : ""].filter(Boolean).join(" · ") + " ";
-        if (r.at) f.title = `${r.removed ? "Removed" : "Submitted"} ${dateTimeText(r.at)}`;
-        const tag = document.createElement("span");
-        tag.className = r.removed ? "at-rev-tag removed" : "at-rev-tag";
-        tag.textContent = r.removed ? "Removed" : "Replaced";
-        f.appendChild(tag);
-        com.appendChild(f);
+        cell("bar");   // no amount or age split on an earlier version
+        cell("com").appendChild(this.commentText(t));
+        cell("who").appendChild(this.whoText(t.by, t.at, null));
+        cell("who").appendChild(this.whoText(t.end?.by ?? null, t.end?.at ?? null, t.end?.kind ?? null));
+    }
+
+    /** A comment text; a cleared one is struck through. */
+    private commentText(t: CommentText): HTMLElement {
+        const div = document.createElement("div");
+        const cleared = t.end?.kind === "removed";
+        div.className = "at-year-text" + (cleared ? " gone" : "");
+        div.textContent = t.text;
+        if (cleared) div.title = `Removed${t.end?.by ? ` by ${t.end.by.split("@")[0]}` : ""}`;
+        return div;
+    }
+
+    /** Submitted by / Changed by: the name ("Edited"/"Removed" after it for Changed by) over the time. */
+    private whoText(by: string | null, at: Date | null, kind: "edited" | "removed" | null): HTMLElement {
+        const div = document.createElement("div");
+        div.className = "at-who";
+        if (!by && !at) return div;
+        const name = document.createElement("b");
+        name.textContent = by ? by.split("@")[0] : "(unknown)";
+        div.appendChild(name);
+        if (kind) {
+            const tag = document.createElement("span");
+            tag.className = `at-ev ${kind}`;
+            tag.textContent = kind === "removed" ? "Removed" : "Edited";
+            div.appendChild(tag);
+        }
+        if (at) {
+            div.append(document.createElement("br"), document.createTextNode(shortDateTime(at)));
+            div.title = `${kind === "removed" ? "Removed" : kind === "edited" ? "Changed" : "Submitted"} ${dateTimeText(at)}`;
+        }
+        return div;
     }
 
     /** The Detail value that is Net On Account (shown left of zero / below zero). */

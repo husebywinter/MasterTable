@@ -627,3 +627,12 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &:disabled { color: #c8c6c4; cursor: default; } }
 .at-dp-foot { display: flex; justify-content: flex-end; margin-top: 4px; border-top: 1px solid #f3f2f1; padding-top: 4px; }
 .at-dp-today { font: inherit; border: 0; background: none; color: @sel; cursor: pointer; padding: 0 2px; &:disabled { color: #c8c6c4; cursor: default; } }
+
+// ── v1.22: a month's versions with Submitted by / Changed by (one row per comment text) ──
+.at-year-grid.versions .at-year-cell.rev { padding: 6px 0; }
+.at-year-grid.versions .at-year-cell.com { justify-content: center; }
+.at-who { font-size: 11px; color: @muted; line-height: 1.35; min-width: 0; b { color: @text; font-weight: 600; } }
+.at-year-cell.com .at-year-text.gone { text-decoration: line-through; color: #a19f9d; font-style: normal; }
+.at-ev { font-size: 10.5px; padding: 0 6px; border-radius: 8px; white-space: nowrap; margin-left: 4px;
+    &.edited { background: #eef4fb; color: @sel; }
+    &.removed { background: #fde7e9; color: @error; } }

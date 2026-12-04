@@ -1,0 +1,155 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>v1.22 dummy – historikk som logg</title>
+<style>
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:12px;color:#252423;background:#fff;margin:12px;max-width:1180px}
+.panel{overflow-x:auto}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.tabs button{font:inherit;border:1px solid #c8c6c4;background:#fff;border-radius:4px;padding:5px 12px;cursor:pointer}
+.tabs button.on{background:#0078d4;border-color:#0078d4;color:#fff}
+.panel{border:1px solid #e1dfdd;border-radius:6px;padding:10px 12px}
+.hh{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}.hh strong{font-size:13px}
+.muted{color:#605e5c}
+.grid{display:grid;grid-template-columns:110px 110px 100px minmax(160px,1fr) minmax(300px,1.4fr);column-gap:14px}
+.grid>div{padding:5px 0;border-bottom:1px solid #f3f2f1;min-width:0}
+.hd{color:#605e5c;border-bottom:1px solid #c8c6c4!important;font-size:11.5px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.now{background:#f5f9fd}
+.mon{font-weight:600}.mon.now{box-shadow:inset 2px 0 0 #0078d4;padding-left:6px!important}
+.d{font-size:11px;padding:0 5px;border-radius:3px;background:#e7f3e7;color:#107c10}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:4px}.bar span{display:block}
+.btn{border:0;background:none;color:#0078d4;cursor:pointer;font:inherit;padding:0;font-size:11px}
+.meta{color:#605e5c;font-size:11px;white-space:nowrap}
+.txt{overflow-wrap:anywhere;white-space:pre-wrap}
+.rv{background:#fbfbfb;border-bottom:1px dashed #edebe9!important;padding:3px 0!important;font-size:11.5px;color:#605e5c}
+.rv.mon2{font-size:11px;padding-left:6px!important;font-variant-numeric:tabular-nums}
+.com{display:flex;gap:10px;align-items:baseline}.com .txt{flex:1;min-width:0}.com .meta{flex:none;margin-left:auto}
+.mcom{display:flex;flex-direction:column;gap:1px}
+.gone{text-decoration:line-through;color:#a19f9d}
+.ev{font-size:10.5px;padding:0 6px;border-radius:8px;white-space:nowrap;margin-left:4px}
+.ev.added{background:#e7f3e7;color:#107c10}
+.ev.edited{background:#eef4fb;color:#0078d4}
+.ev.removed{background:#fde7e9;color:#a4262c}
+.tag{font-size:10.5px;padding:0 6px;border-radius:8px;background:#f3f2f1;color:#605e5c;white-space:nowrap}.tag.removed{background:#fde7e9;color:#a4262c}
+.who{font-weight:600;color:#323130}
+.grid.c6{grid-template-columns:66px 84px 82px minmax(60px,1fr) minmax(130px,1.8fr) 112px;column-gap:10px}
+.grid.c7{grid-template-columns:66px 84px 82px minmax(50px,1fr) minmax(120px,1.6fr) 112px 150px;column-gap:10px;column-gap:12px}
+.who2{font-size:11px;color:#605e5c;white-space:nowrap}.who2 b{color:#323130;font-weight:600}
+.grid>div.cr{padding:3px 0;display:flex;align-items:center;min-height:22px}
+.grid>div.cr.num{justify-content:flex-end}
+.grid>div.cr .bar{flex:1;margin-top:0}
+.one{display:flex;align-items:center;gap:8px;min-width:0}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.vers{flex:none;white-space:nowrap}
+.rem{color:#a4262c;font-style:italic}
+.note{margin-top:14px;padding:10px;border:1px dashed #c8c6c4;color:#605e5c;line-height:1.55}
+</style></head><body>
+
+<div class="tabs" id="tabs">
+  <button data-v="cols" class="on">Forslag · Submitted by / Changed by</button>
+  <button data-v="log">Logg (Added / Edited / Removed)</button>
+  <button data-v="now">Slik er det nå (v1.21)</button>
+</div>
+
+<div class="panel">
+  <div class="hh"><strong>Comment history</strong><span class="muted">100764 · Forsvarsbygg · Nov 2025 – Dec 2026</span></div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="note" id="note"></div>
+
+<script>
+// Events oldest first: what happened at that time
+const E=[
+ {by:"kari",date:"01.12.2026",at:"1 Dec, 12:02",txt:"Hi there"},
+ {by:"kari",date:"31.12.2026",at:"1 Dec, 15:14",txt:null},
+ {by:"ola",date:"01.12.2026",at:"1 Dec, 15:15",txt:"WIP ok"},
+ {by:"ola",date:"01.12.2026",at:"1 Dec, 17:55",txt:"werwerwerwrwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwer"},
+ {by:"torw",date:"02.12.2026",at:"2 Dec, 13:26",txt:"Heisann hoppsan"},
+ {by:"kari",date:"02.12.2026",at:"2 Dec, 15:21",txt:"Venter på sluttfaktura"},
+ {by:"ola",date:"02.12.2026",at:"2 Dec, 15:28",txt:"Ikke nå lenger"},
+ {by:"torw",date:"31.12.2026",at:"3 Dec, 13:55",txt:null},
+ {by:"ola",date:"03.12.2026",at:"3 Dec, 13:58",txt:"ss"},
+ {by:"torw",date:"04.12.2026",at:"3 Dec, 15:50",txt:null}];
+// Kind and (for a removal) the text that was removed
+E.forEach((e,i)=>{const p=E[i-1];e.kind=e.txt===null?"removed":(!p||p.txt===null)?"added":"edited";e.was=e.txt===null&&p?p.txt:null;e.wasBy=p?p.by:null;});
+const C=["#17414d","#5fbf9a","#f0d264","#f2a33a","#e5534b"],F=[.06,.48,.15,.03,.15];
+const bar=`<div class="bar">${F.map((f,i)=>`<span style="flex:${f};background:${C[i]}${i==0?";margin-right:2px":""}"></span>`).join("")}</div>`;
+let v="cols",vOpen=false;
+const label={added:"Added",edited:"Edited",removed:"Removed"};
+const ev=e=>`<span class="ev ${e.kind}">${label[e.kind]}</span>`;
+const body=e=>e.txt!==null?`<span class="txt">${e.txt}</span>`:e.was?`<span class="txt"><span class="gone" title="The removed comment">${e.was}</span>${e.wasBy&&e.wasBy!==e.by?` <span class="muted" style="font-size:11px">(by ${e.wasBy})</span>`:""}</span>`:`<span class="txt rem">Comment removed</span>`;
+function draw(){
+ if(v=="cols") return drawCols();
+ document.getElementById("grid").className="grid";
+ const cur=E[E.length-1], older=E.slice(0,-1).reverse();
+ const toggle=`<button class="btn" onclick="vOpen=!vOpen;draw()">${vOpen?"▾ Hide":""} ${older.length} earlier versions${vOpen?"":" ▸"}</button>`;
+ let h=`<div class="hd">Month</div><div class="hd num">Total WIP</div><div class="hd">Change</div><div class="hd">Age split</div><div class="hd">Comment</div>`;
+ h+=`<div class="mon now">Dec 2026</div><div class="num now"><b>47 168 933</b></div><div class="now"><span class="d">▼ 1 390 910</span></div><div class="now">${bar}</div>`;
+ if(v=="log"){
+  h+=`<div class="now mcom"><div class="com">${body(cur)}<span class="meta"><b class="who">${cur.by}</b> · ${cur.at} ${ev(cur)}</span></div>${toggle}</div>`;
+  if(vOpen) older.forEach(e=>{h+=`<div class="rv mon2">${e.date}</div><div class="rv"></div><div class="rv"></div><div class="rv"></div><div class="rv com">${body(e)}<span class="meta"><b class="who">${e.by}</b> · ${e.at} ${ev(e)}</span></div>`;});
+ } else {
+  h+=`<div class="now mcom"><span class="rem">Comment removed</span><span class="meta">${cur.by} · removed ${cur.at}</span>${toggle}</div>`;
+  if(vOpen) older.forEach(e=>{h+=`<div class="rv mon2">${e.date}</div><div class="rv"></div><div class="rv"></div><div class="rv"></div><div class="rv com">${e.txt!==null?`<span class="txt">${e.txt}</span>`:`<span class="txt rem">Comment removed</span>`}<span class="meta">${e.by} · ${e.at} <span class="tag ${e.txt===null?"removed":""}">${e.txt===null?"Removed":"Replaced"}</span></span></div>`;});
+ }
+ if(!vOpen) h+=`<div class="mon">Nov 2026</div><div class="num"><b>48 559 843</b></div><div><span class="d" style="background:#fdf0e1;color:#b35c00">▲ 812 400</span></div><div>${bar}</div><div><i class="muted">No comment submitted</i></div>`;
+ document.getElementById("grid").innerHTML=h;
+ document.getElementById("note").innerHTML=v=="log"
+  ?`<b>Forslag:</b> hver linje er det som skjedde på det tidspunktet, av den personen:<br>
+    <span class="ev added">Added</span> første kommentar, eller ny tekst etter at den var tømt ·
+    <span class="ev edited">Edited</span> teksten erstattet forrige kommentar ·
+    <span class="ev removed">Removed</span> kommentaren ble tømt; den slettede teksten vises overstreket (f.eks. «ss» på Dec 2026), så man ser hva som ble fjernet.<br>
+    <b>Ulike personer:</b> navnet på linjen er alltid den som gjorde handlingen (la inn, endret eller tømte). Den som skrev teksten før, står på linjen under. Når noen tømmer en annens kommentar, står det i tillegg «(by kari)» etter den overstrekede teksten.<br>
+    Månedsraden (nåværende) får samme merke. Bare visningen endres; databasen er som før.`
+  :`<b>Slik er det nå:</b> «Replaced» står på linjen med tiden da teksten ble <i>lagt inn</i>, men betyr at den ble erstattet <i>senere</i>. «Removed» står på selve slettingen. De to leses ulikt, og det er uklart om navnet er den som skrev eller den som endret.`;
+}
+// One row per comment text: who submitted it, and who changed (Edited) or removed it, and when
+function versions(){
+ const out=[];
+ E.forEach((e,i)=>{
+  if(e.txt===null){ if(out.length&&!out[out.length-1].end) out[out.length-1].end={by:e.by,at:e.at,kind:"removed"}; return; }
+  if(out.length&&!out[out.length-1].end) out[out.length-1].end={by:e.by,at:e.at,kind:"edited"};
+  out.push({txt:e.txt,date:e.date,by:e.by,at:e.at,end:null});
+ });
+ return out.reverse();
+}
+function drawCols(){
+ const g=document.getElementById("grid");
+ const V=versions(), cur=V[0], older=V.slice(1);
+ // Changed by only when something on screen was changed or removed
+ const showChg=!!cur.end||(vOpen&&older.some(r=>r.end));
+ g.className="grid "+(showChg?"c7":"c6");
+ const sub=r=>`<span class="who2"><b>${r.by}</b> · ${r.at}</span>`;
+ const end=r=>r.end?`<span class="who2"><b>${r.end.by}</b> · ${r.end.at} <span class="ev ${r.end.kind}">${r.end.kind=="removed"?"Removed":"Edited"}</span></span>`:"";
+ const text=r=>r.end&&r.end.kind=="removed"?`<span class="txt gone" title="Removed by ${r.end.by}">${r.txt}</span>`:`<span class="txt">${r.txt}</span>`;
+ const toggle=`<button class="btn" onclick="vOpen=!vOpen;draw()">${vOpen?"▾ Hide ":""}${older.length} earlier versions${vOpen?"":" ▸"}</button>`;
+ const cols=["Month","Total WIP","Change","Age split","Comment","Submitted by"].concat(showChg?["Changed by"]:[]);
+ const tail=(cls,r)=>`<div class="${cls}">${sub(r)}</div>`+(showChg?`<div class="${cls}">${end(r)}</div>`:"");
+ let h=cols.map((t,i)=>`<div class="hd${i==1?" num":""}">${t}</div>`).join("");
+ const cr=vOpen?"":" cr";
+ h+=`<div class="mon now${cr}">Dec 2026</div><div class="num now${cr}"><b>47 168 933</b></div><div class="now${cr}"><span class="d">▼ 1 390 910</span></div><div class="now${cr}">${bar}</div>`;
+ h+=vOpen?`<div class="now mcom">${text(cur)}${toggle}</div>`+tail("now",cur)
+   :`<div class="now one">${text(cur).replace('class="txt','class="ell')} <button class="btn vers" onclick="vOpen=true;draw()" title="Show the 6 earlier versions">${older.length} versions ▸</button></div>`+tail("now",cur);
+ if(vOpen) older.forEach(r=>{h+=`<div class="rv mon2">${r.date}</div><div class="rv"></div><div class="rv"></div><div class="rv"></div><div class="rv">${text(r)}</div>`+tail("rv",r);});
+ if(!vOpen){
+  // The other 13 months, one compact line each (like Compare dates)
+  const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const W=[48559843,47747443,46543143,45210000,44102500,45890200,46320000,47100400,46050000,45230800,44870000,43990500,44512300];
+  const COM={0:["Sluttrapport under godkjenning","kari","2 Nov, 09:12"],2:["Fakturert 2,1 MNOK etter godkjent endringsmelding, resten venter på signatur fra prosjektleder","ola","3 Sep, 14:40"],5:["Ok","torw","4 Jun, 08:15"],9:["Avklart med kunden","kari","5 Feb, 11:02"]};
+  W.forEach((w,k)=>{
+   const m=(10-k+24)%12, y=2026-(k>=11?1:0)-(k>=23?1:0), prev=W[k+1]??w-500000, d=w-prev;
+   const c=COM[k], chip=`<span class="d" style="${d>0?"background:#fdf0e1;color:#b35c00":""}">${d>0?"▲":"▼"} ${Math.abs(d).toLocaleString("nb-NO")}</span>`;
+   h+=`<div class="mon cr">${M[m]} ${y}</div><div class="num cr"><b>${w.toLocaleString("nb-NO")}</b></div><div class="cr">${chip}</div><div class="cr">${bar}</div>`;
+   h+=`<div class="cr one">${c?`<span class="ell" title="${c[0]}">${c[0]}</span>`:`<i class="muted">No comment submitted</i>`}</div><div class="cr">${c?`<span class="who2"><b>${c[1]}</b> · ${c[2]}</span>`:""}</div>`+(showChg?`<div class="cr"></div>`:"");
+  });
+ }
+ g.innerHTML=h;
+ document.getElementById("note").innerHTML=`<b>Forslag:</b> én linje per kommentartekst (7 i stedet for 10; en sletting er slutten på teksten den fjernet, ikke en egen linje).<br>
+  <b>Submitted by</b>: hvem som skrev teksten og når (står nå i egen kolonne, ikke under kommentaren). <b>Changed by</b>: hvem som senere endret den (<span class="ev edited">Edited</span>) eller tømte den (<span class="ev removed">Removed</span>) og når. Navn og tid står på én linje, så radene holder seg lave.<br>
+  <b>Kompakt liste (lukket):</b> én linje per måned som på Compare dates: kommentaren på én linje (avkortet med «…», hele teksten når musepekeren holdes over), «6 versions ▸» rett etter kommentaren, Submitted by på samme linje. Alle 14 månedene får plass uten å scrolle i de fleste visninger.<br>
+  <b>Changed by</b> vises bare når noe på skjermen er endret eller tømt: her fordi Dec 2026 er tømt. Uten det (f.eks. bare Nov med kari sin kommentar) er kolonnen borte og tabellen smalere.<br>
+  En tømt tekst vises overstreket. Eksempel: «ss» på Dec 2026 ble skrevet av <b>ola</b> og tømt av <b>torw</b>; «Venter på sluttfaktura» ble skrevet av <b>kari</b> og endret av <b>ola</b>.`;
+}
+document.getElementById("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;v=b.dataset.v;vOpen=v!="cols";document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x==b));draw();};
+draw();
+</script>
+</body></html>
