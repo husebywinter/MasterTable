@@ -435,7 +435,8 @@ table.at-table {
     .v { margin-left: 0; padding-left: 0; text-align: right; }
     .v.prev { font-weight: 400; color: @muted; }
     .v.chg { font-weight: 400; color: @muted; &.up { color: #b35c00; } &.down { color: #107c10; } }
-    .head { color: @muted; border-bottom: 1px solid @border; margin-bottom: 2px; padding-bottom: 2px; .v { font-weight: 600; } }
+    .head { color: @muted; border-bottom: 1px solid @border; margin-bottom: 2px; padding-bottom: 2px; align-items: end;
+        .v { font-weight: 600; white-space: pre-line; line-height: 1.25; } }
 }
 .at-swatch { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
 .at-bar-tip-row .at-swatch { margin-right: 0; }
@@ -645,8 +646,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-compare .at-history-head .at-diag-close { margin-left: auto; }
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }
 .assessment-visual .at-cmp-track li.compare::before, .assessment-visual .at-cmp-track li.compare .at-history-dot { display: none; }
-// v1.31: Reporting Date, Total WIP and Change narrower
-.at-cmp-grid { grid-template-columns: 92px 78px 84px minmax(160px, 1.5fr) 30px; column-gap: 10px; }
+.at-cmp-grid { grid-template-columns: 130px 96px 100px minmax(160px, 1.5fr) 30px; }
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
@@ -709,7 +709,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 
 // ── v1.22: a month's versions with Submitted by / Changed by (one row per comment text) ──
 .at-year-grid.versions .at-year-cell.rev { padding: 6px 0; }
-.at-year-grid.versions .at-year-cell.com { justify-content: center; }
+.at-year-grid.versions .at-year-cell.com { justify-content: flex-start; align-content: center; }
+.at-year-grid.versions .at-year-hd:nth-child(2) { text-align: left; }
 .at-who { font-size: 11px; color: @muted; line-height: 1.35; min-width: 0; b { color: @text; font-weight: 600; } }
 .at-year-cell.com .at-year-text.gone { text-decoration: line-through; color: #a19f9d; font-style: normal; }
 .at-ev { font-size: 10.5px; padding: 0 6px; border-radius: 8px; white-space: nowrap; margin-left: 4px;
@@ -724,5 +725,6 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 
 // The cell class "bar" must not pick up margins from the page around the visual
 .at-year-grid .at-year-cell.bar { margin: 0; }
-// v1.31: the first column of the compared numbers flush with the left edge
-.at-cmp-table th:first-child, .at-cmp-table td:first-child { padding-left: 0; }
+// v1.32: "No comment submitted" for a cleared month
+.at-year-text.none { color: @muted; font-style: italic; }
+.at-year-cell.removed.com .at-year-text.none { color: @muted; }
