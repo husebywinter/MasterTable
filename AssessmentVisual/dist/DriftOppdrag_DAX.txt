@@ -274,6 +274,10 @@ Bruker = USERPRINCIPALNAME ()
 // Edit interactions). Målet gir dagene i radens måned (Period-feltet), én dag per
 // rad: dato ␟ beløp ␟ aldersmålene i SAMME rekkefølge som feltet Detail values.
 // Bytt [WIP] og aldersmålene med målene på siden (ikke (måned)-målene).
+// Bytt Dato, Dato[Dato] og Dato[ÅrMåned] med datotabellen i modellen (f.eks.
+// common_dim_date, [TheDate] og [YearMonth]); [Dato] må være en datokolonne.
+// Uten tabellen Periode: VAR m = SELECTEDVALUE ( Dato[ÅrMåned] ) (COALESCE gir
+// feil når Periode ikke finnes). ÅrMåned kan være tall (202611) eller tekst.
 //
 // Dagsverdier =
 // VAR felt = UNICHAR ( 9247 )    // ␟
@@ -283,9 +287,11 @@ Bruker = USERPRINCIPALNAME ()
 // VAR fra = INT ( i / 12 ) * 100 + MOD ( i, 12 ) + 1
 // VAR m = COALESCE ( SELECTEDVALUE ( Periode[ÅrMåned] ), SELECTEDVALUE ( Dato[ÅrMåned] ) )   // Period = Periode[ÅrMåned] eller Dato[ÅrMåned]
 // VAR dager = CALCULATETABLE ( VALUES ( Dato[Dato] ), REMOVEFILTERS ( Dato ), Dato[ÅrMåned] = m )
+// VAR d0 = MINX ( dager, Dato[Dato] )
+// VAR mnd = YEAR ( d0 ) * 100 + MONTH ( d0 )    // måneden som tall fra datoen (ÅrMåned kan være tall eller tekst)
 // RETURN
 //     IF (
-//         NOT ISBLANK ( m ) && m >= fra && m <= valgt,
+//         NOT ISBLANK ( m ) && NOT ISBLANK ( d0 ) && mnd >= fra && mnd <= valgt,
 //         CONCATENATEX (
 //             dager,
 //             VAR d = Dato[Dato]
