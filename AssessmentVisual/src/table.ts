@@ -245,11 +245,11 @@ export class TableView {
         // Comment fields grow with their lines (needs the layout, so after they are in the page)
         this.tbody.querySelectorAll<HTMLTextAreaElement>("textarea[data-field=comment]").forEach(fitHeight);
 
-        const total = this.model.rows.length;
+        // v1.24: no "N rows" line, only the note when rows are left out
         const parts: string[] = [];
-        parts.push(rows.length === total ? `${total} rows` : `${rows.length} of ${total} rows`);
         if (rows.length > MAX_RENDERED) parts.push(`showing the first ${MAX_RENDERED} – filter to see the rest`);
         this.footer.textContent = parts.join(" · ");
+        this.footer.style.display = parts.length ? "" : "none";
     }
 
     private buildRow(r: Row, n = 0): HTMLTableRowElement {

@@ -30,11 +30,11 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 4px;
-    &:has(.at-title:empty):not(.with-controls) { display: none; }
+    &:has(.at-title:empty) { display: none; }
 }
 
 // v1.23: top right, Selected / All and the month shown
-.at-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.at-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; padding-right: 2px; }
 .at-period {
     font: inherit; color: @text; background: #fff; border: 1px solid @head-border; border-radius: 3px; padding: 2px 4px; cursor: pointer;
     &:disabled { color: #a19f9d; cursor: default; }
@@ -171,7 +171,8 @@ table.at-table {
     .h-num { text-align: right; }
     thead th { vertical-align: bottom; }
     // Long headers wrap over two lines (the values below stay on one line)
-    .h-label { display: inline-block; max-width: 9em; white-space: normal; line-height: 1.2; }
+    // v1.24: never more than three lines (wide enough for "Gross WIP" on one line; the rest is cut)
+    .h-label { display: inline-block; max-width: 9em; min-width: 5.5em; white-space: normal; line-height: 1.2; max-height: 3.6em; overflow: hidden; vertical-align: bottom; }
     .h-text .h-label { max-width: 14em; }
     .h-comment .h-label { max-width: none; }
     .h-detail, .c-detail { background: #faf9f8; }
@@ -180,7 +181,7 @@ table.at-table {
     .h-category { min-width: 150px; border-left: 1px solid @head-border; }
     .h-comment { width: 100%; min-width: 220px; }
 
-    .c-text { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+    .c-text { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
     .c-num { text-align: right; }
     .c-category { border-left: 1px solid @head-border; padding: 1px 4px; }
     .c-comment { padding: 1px 4px; }
@@ -598,7 +599,13 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-history-wrap { flex: none; display: flex; gap: 8px; margin: 6px 4px 4px; max-height: 50%; min-height: 0; }
 .at-history-wrap > .at-history { margin: 0; max-height: none; flex: 1; min-width: 0; }
 .at-history-wrap > .at-compare { flex: 0 0 230px; max-width: 260px; }
-.at-history-wrap > .at-compare.off { flex: 0 0 auto; display: flex; align-items: center; }
+// v1.24: Compare closed is a slim tab on the left; Comment history takes the width
+.at-history-wrap > .at-compare.off { flex: 0 0 24px; padding: 0; display: flex; align-items: stretch; overflow: hidden; }
+.at-cmp-tab {
+    font: inherit; font-size: 11px; border: 0; background: #faf9f8; color: @sel; cursor: pointer; padding: 8px 0; width: 100%;
+    writing-mode: vertical-rl; white-space: nowrap;
+    &:hover { background: #eef4fb; }
+}
 .at-compare .at-history-head .at-year-btn { margin-left: -4px; }
 .at-compare .at-history-head .at-diag-close { margin-left: auto; }
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }

@@ -246,7 +246,6 @@ export class Visual implements IVisual {
         this.periodEl.setAttribute("aria-label", "Month shown");
         this.periodEl.addEventListener("change", () => this.choosePeriod(Number(this.periodEl.value)));
         right.append(this.viewEl, this.periodEl);
-        top.append(right);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -286,6 +285,8 @@ export class Visual implements IVisual {
         this.statusEl = document.createElement("span");
         this.statusEl.className = "at-status";
         toolbar.appendChild(this.statusEl);
+        // v1.24: Selected / All and the month on the line of Save, ✕ and refresh, at the right end
+        toolbar.appendChild(right);
         header.appendChild(toolbar);
         root.appendChild(header);
 
@@ -670,16 +671,16 @@ export class Visual implements IVisual {
         });
     }
 
-    /** v1.23: the numbers in the order Gross WIP, the age buckets, Net On Account, other Detail values, Total WIP. */
+    /** v1.23: the numbers in the order Gross WIP, the age buckets, other Detail values, Net On Account, Total WIP. */
     private static orderValues(idx: ColumnIndex, cols: DataViewMetadataColumn[]): void {
         const from = idx.labelCount, to = idx.shown.length - idx.afterComment.length;
         const rank = (i: number) => {
             const name = cols[i].displayName;
             if (cols[i].roles?.values) return 4;
-            if (/gross/i.test(name) && !/\d/.test(name)) return 0;
+            if (/gross|brutto/i.test(name) && !Visual.isBucket(name)) return 0;
             if (Visual.isBucket(name)) return 1;
-            if (Visual.isNet(name)) return 2;
-            return 3;
+            if (Visual.isNet(name)) return 3;
+            return 2;
         };
         const part = idx.shown.slice(from, to).map((i, n) => ({ i, n })).sort((a, b) => rank(a.i) - rank(b.i) || a.n - b.n).map(x => x.i);
         idx.shown.splice(from, part.length, ...part);
@@ -727,7 +728,6 @@ export class Visual implements IVisual {
         this.periodEl.title = this.drillCustomer !== null ? "Close the customer's months (▴) to change the month" : "Month shown";
         const young = this.columns.some((c, i) => this.columnRoles[i] === "detail" && Visual.isYoungBucket(c.header));
         this.viewEl.style.display = young ? "" : "none";
-        this.periodEl.parentElement?.parentElement?.classList.toggle("with-controls", young || list.length > 0);
         this.viewEl.querySelectorAll("button").forEach(b => {
             const on = b.dataset.view === this.valueView;
             b.classList.toggle("on", on);
@@ -1877,9 +1877,10 @@ export class Visual implements IVisual {
         if (!this.compareOn) {
             const add = document.createElement("button");
             add.type = "button";
-            add.className = "at-cmp-add";
+            add.className = "at-cmp-tab";
             add.textContent = "+ Compare";
-            add.title = "Compare dates";
+            add.title = "Show Compare again";
+            add.setAttribute("aria-label", add.title);
             add.addEventListener("click", () => {
                 this.compareOn = true;
                 this.renderHistory();
