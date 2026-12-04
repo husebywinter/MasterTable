@@ -69,6 +69,8 @@ interface CommentText {
 interface CommentEvent {
     kind: "submitted" | "edited" | "removed";
     text: string;
+    /** v1.40: for an edit, the text before it. */
+    before?: string;
     by: string | null;
     at: Date | null;
 }
@@ -1894,7 +1896,7 @@ export class Visual implements IVisual {
             const texts = textsOf(e.month);
             if (focus === e.month) {
                 // The month as it is now: its text, or "No comment submitted" when it was cleared
-                cell("when").textContent = "Now";
+                cell("when");   // v1.40: no "Now"
                 cell("act");
                 const com = cell("com");
                 const cur = e.removed ? null : texts[0];
@@ -2643,7 +2645,7 @@ export class Visual implements IVisual {
         const old = [...texts].reverse();
         old.forEach((t, i) => {
             const edited = i > 0 && old[i - 1].end?.kind === "edited";
-            events.push({ kind: edited ? "edited" : "submitted", text: t.text, by: t.by, at: t.at });
+            events.push({ kind: edited ? "edited" : "submitted", text: t.text, by: t.by, at: t.at, before: edited ? old[i - 1].text : undefined });
             if (t.end?.kind === "removed") events.push({ kind: "removed", text: t.text, by: t.end.by, at: t.end.at });
         });
         return events.reverse();
@@ -2667,10 +2669,19 @@ export class Visual implements IVisual {
         tag.className = `at-ev ${ev.kind}`;
         tag.textContent = ev.kind === "removed" ? "Removed" : ev.kind === "edited" ? "Edited" : "Submitted";
         cell("act").appendChild(tag);
+        const com = cell("com");
+        // v1.40: an edit shows the text before it struck through above the new text
+        if (ev.before !== undefined) {
+            com.classList.add("stacked");
+            const old = document.createElement("div");
+            old.className = "at-year-text gone at-ev-before";
+            old.textContent = ev.before;
+            com.appendChild(old);
+        }
         const text = document.createElement("div");
         text.className = "at-year-text" + (ev.kind === "removed" ? " gone" : "");
         text.textContent = ev.text;
-        cell("com").appendChild(text);
+        com.appendChild(text);
         const who = cell("who");
         who.textContent = ev.by ? ev.by.split("@")[0] : "";
         if (ev.by) who.title = ev.by;

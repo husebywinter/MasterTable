@@ -752,6 +752,9 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-grid.versions .at-year-cell.act .at-ev { margin-left: 0; }
 .at-year-grid.versions .at-year-cell.who { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-year-grid.versions .at-year-cell.rev { color: @text; }
+// v1.40: an edit: the text before it (struck through, muted) above the new text
+.at-year-grid.versions .at-year-cell.com.stacked { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 2px; .at-year-text { flex: none; } }
+.at-year-cell.com .at-year-text.at-ev-before { font-size: 11px; }
 .at-who { font-size: 11px; color: @muted; line-height: 1.35; min-width: 0; b { color: @text; font-weight: 600; } }
 .at-year-cell.com .at-year-text.gone { text-decoration: line-through; color: #a19f9d; font-style: normal; }
 .at-ev { font-size: 10.5px; padding: 0 6px; border-radius: 8px; white-space: nowrap; margin-left: 4px;
