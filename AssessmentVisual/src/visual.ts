@@ -2275,13 +2275,12 @@ export class Visual implements IVisual {
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
             main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
-                "Reporting Date", this.cmpShow.categories ? 368 : 0));
+                "Reporting Date", 0));
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
-            // v1.29: the chart at the bottom (no longer top right); v1.30: it starts where Age split and the table start
+            // v1.29: the chart at the bottom; v1.31: from the left edge, like the table
             chart.className = "at-year-chart";
-            if (this.cmpShow.categories) chart.style.paddingLeft = "368px";
             el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`));
         }

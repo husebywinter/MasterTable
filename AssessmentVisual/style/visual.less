@@ -645,7 +645,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-compare .at-history-head .at-diag-close { margin-left: auto; }
 .assessment-visual .at-cmp-track li.compare { flex: 1 1 auto; max-width: none; padding-right: 0; }
 .assessment-visual .at-cmp-track li.compare::before, .assessment-visual .at-cmp-track li.compare .at-history-dot { display: none; }
-.at-cmp-grid { grid-template-columns: 130px 96px 100px minmax(160px, 1.5fr) 30px; }
+// v1.31: Reporting Date, Total WIP and Change narrower
+.at-cmp-grid { grid-template-columns: 92px 78px 84px minmax(160px, 1.5fr) 30px; column-gap: 10px; }
 .at-year .at-cmp-add { margin-top: 8px; }
 // Both headers the same height, so the Compare card's lines are level with the month cards
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
@@ -723,3 +724,5 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 
 // The cell class "bar" must not pick up margins from the page around the visual
 .at-year-grid .at-year-cell.bar { margin: 0; }
+// v1.31: the first column of the compared numbers flush with the left edge
+.at-cmp-table th:first-child, .at-cmp-table td:first-child { padding-left: 0; }
