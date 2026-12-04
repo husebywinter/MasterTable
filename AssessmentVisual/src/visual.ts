@@ -1898,7 +1898,8 @@ export class Visual implements IVisual {
                 // v1.35: what happened, newest first: Submitted, Edited, Removed.
                 // v1.41: the newest action on the month's own row (no blank row above the log)
                 const events = Visual.commentEvents(texts);
-                if (events.length) {
+                // v1.42: when the comment was removed, the month's row shows that there is none now (the removal in the log below)
+                if (events.length && events[0].kind !== "removed") {
                     this.eventRow(grid, events[0], true);
                     events.slice(1).forEach(ev => this.eventRow(grid, ev));
                     return;
@@ -1910,6 +1911,7 @@ export class Visual implements IVisual {
                 none.textContent = "No comment submitted";
                 cell("com").appendChild(none);
                 cell("who");
+                events.forEach(ev => this.eventRow(grid, ev));
                 return;
             }
             cell("num").textContent = e.amount !== null ? this.format.format(e.amount, "#,0") : "–";
