@@ -61,7 +61,7 @@ export interface DateFilter {
 
 /**
  * v1.44: the customer shown in Compare as a basic filter on a disconnected column (e.g.
- * CompareKunde[Kundenummer]), so [Dagsverdier] only computes that customer. A number when the key is numeric.
+ * CompareKunde[CmpKunde]), so [Dagsverdier] only computes that customer. A number when the key is numeric.
  */
 export function buildKeyFilter(columnRef: string | undefined, key: string | null, numeric: boolean): DateFilter | null {
     const target = parseColumnRef(columnRef);

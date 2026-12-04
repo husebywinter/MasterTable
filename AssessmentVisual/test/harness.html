@@ -193,7 +193,7 @@ function driftDataView() {
       table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject() },
-      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[Kundenummer]" } : {}) } } },
+      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[CmpKunde]" } : {}) } } },
     table: { columns: cols, rows } }];
 }
 

@@ -170,6 +170,8 @@ export class Visual implements IVisual {
     private refreshFilter: RefreshFilter | null = null;
     private dateFilter: DateFilter | null = null;
     private customerFilter: DateFilter | null = null;
+    /** v1.44.1: the Compare filters are only sent with the Daily values field. */
+    private hasDailyField = false;
     private dateFilterKey = "";
     /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
     private statusMonth: number | null = null;
@@ -527,6 +529,7 @@ export class Visual implements IVisual {
         // Period field: every customer x month comes in; the table shows the newest month
         this.monthly = new Map();
         this.daily = new Map();
+        this.hasDailyField = idx.daily >= 0;
         const dailyLabels = idx.detailValues.map(i => cols[i].displayName);
         const allRows = rows;
         let months: Array<number | null> = [];
@@ -1118,7 +1121,8 @@ export class Visual implements IVisual {
      */
     private syncCompareFilter(): void {
         const h = this.settings.historyCard;
-        const filter = buildDateFilter(h.compareDateColumn.value, this.compareList());
+        // v1.44.1: nothing without the Daily values field (the filters are only for [Dagsverdier])
+        const filter = this.hasDailyField ? buildDateFilter(h.compareDateColumn.value, this.compareList()) : null;
         // v1.44: and the customer shown in Compare (its first key), so only that customer is computed
         const shown = this.compareEl.style.display !== "none" && this.compareCtx ? this.compareCtx.customer.split("\u001f")[0] : null;
         const k = this.keyColumns[0]?.type;

@@ -2,14 +2,14 @@
 // Driftsrapport Oppdrag – DAX-mål for Vurderingstabell v1.10.0
 //
 // Bytt ut før bruk:
-//   Kunde[Kundenummer]  -> kolonnen du bruker som Radnøkkel i visualen
+//   Kundenøkkel = common_dim_billto_customer[BillToCustomerNumber] (Radnøkkel i visualen)
 //   [MaxDate]           -> målet for Status per dato
 //   [WIP], [Kundefordringer], [Opp- og nedskrivninger], [Risikoavsetninger]
 //                       -> beløpsmålene dine
 //
 // Forutsetninger:
 //   - vw_DriftOppdragComment er hentet med DirectQuery, uten relasjon
-//   - CustomerNo har samme datatype som Kundenummer (endre i Power Query)
+//   - CustomerNo har samme datatype som BillToCustomerNumber (endre i Power Query)
 //   - Hver side har sidefilter vw_DriftOppdragComment[Report] = WIP /
 //     Kundefordringer / OppNedskrivning / Risiko, likt Kontekst i visualen
 //
@@ -37,7 +37,7 @@ RETURN
         CALCULATE (
             MAX ( vw_DriftOppdragComment[Comment] ),
             vw_DriftOppdragComment[MonthKey] = m,
-            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
 
@@ -47,7 +47,7 @@ RETURN
 
 Forrige kommentar =
 VAR m = YEAR ( [Statusdato] ) * 100 + MONTH ( [Statusdato] )
-VAR kunde = TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+VAR kunde = TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
 VAR siste =
     CALCULATE ( MAX ( vw_DriftOppdragComment[MonthKey] ), vw_DriftOppdragComment[MonthKey] < m, kunde )
 VAR tekst =
@@ -69,7 +69,7 @@ RETURN
         CALCULATE (
             MAX ( vw_DriftOppdragComment[ModifiedAt] ),
             vw_DriftOppdragComment[MonthKey] = m,
-            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
 
@@ -81,7 +81,7 @@ RETURN
         CALCULATE (
             MAX ( vw_DriftOppdragComment[ModifiedBy] ),
             vw_DriftOppdragComment[MonthKey] = m,
-            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
 
@@ -118,7 +118,7 @@ RETURN
                 vw_DriftOppdragComment[MonthKey], ASC
             ),
             REMOVEFILTERS ( vw_DriftOppdragComment[MonthKey] ),
-            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
 
@@ -158,7 +158,7 @@ RETURN
             ),
             vw_DriftOppdragCommentHistory[Report] = r,
             REMOVEFILTERS ( vw_DriftOppdragCommentHistory[MonthKey] ),
-            TREATAS ( VALUES ( Kunde[Kundenummer] ), vw_DriftOppdragCommentHistory[CustomerNo] )
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragCommentHistory[CustomerNo] )
         )
     )
 
@@ -291,7 +291,11 @@ RETURN
 //     kunden som vises i Compare, så målet bare regner den ene kunden:
 
 CompareKunde =
-DISTINCT ( SELECTCOLUMNS ( Kunde, "Kundenummer", Kunde[Kundenummer] ) )
+DISTINCT ( SELECTCOLUMNS ( common_dim_billto_customer, "CmpKunde", common_dim_billto_customer[BillToCustomerNumber] ) )
+
+// Kolonnen heter CmpKunde (ikke det samme som kundenøkkelen), så Power BI ikke
+// lager en relasjon automatisk. Sjekk i Model view at CompareKunde og CompareDato
+// IKKE har relasjoner; ellers filtrerer visualen seg selv til én kunde.
 
 // 2) Målet (målene på siden, ikke (måned)-målene; aldersmålene i SAMME
 //    rekkefølge som feltet Detail values). Period = common_dim_date[YearMonth]
@@ -300,13 +304,13 @@ DISTINCT ( SELECTCOLUMNS ( Kunde, "Kundenummer", Kunde[Kundenummer] ) )
 
 Dagsverdier =
 IF (
-    ISFILTERED ( CompareDato[DatoNr] ) && ISFILTERED ( CompareKunde[Kundenummer] ),
+    ISFILTERED ( CompareDato[DatoNr] ) && ISFILTERED ( CompareKunde[CmpKunde] ),
     VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
-    VAR k = SELECTEDVALUE ( Kunde[Kundenummer] )
+    VAR k = SELECTEDVALUE ( common_dim_billto_customer[BillToCustomerNumber] )
     RETURN
         IF (
             // bare kunden i Compare, og bare måneder med WIP
-            NOT ISBLANK ( m ) && k IN VALUES ( CompareKunde[Kundenummer] ) && NOT ISBLANK ( [WIP] ),
+            NOT ISBLANK ( m ) && k IN VALUES ( CompareKunde[CmpKunde] ) && NOT ISBLANK ( [WIP] ),
             VAR felt = UNICHAR ( 9247 )    // ␟
             VAR rad = UNICHAR ( 9246 )     // ␞
             VAR valgte = VALUES ( CompareDato[Date] )
@@ -351,9 +355,9 @@ IF (
 // 3) I visualen:
 //    Daily values                          [Dagsverdier]
 //    Format › History › Compare date column CompareDato[DatoNr]
-//    Format › History › Compare customer column CompareKunde[Kundenummer]
+//    Format › History › Compare customer column CompareKunde[CmpKunde]
 //    Uten begge filtreres ikke tabellene, og målet gir BLANK (Compare viser da
-//    månedstall). Bytt Kunde[Kundenummer] med kundenøkkelen i visualen (Radnøkkel).
+//    månedstall).
 //    Når du klikker på en annen kunde eller endrer datoene, henter Power BI på nytt.
 
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
@@ -366,7 +370,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 // ============================================================
 // Felt i visualen per side
 //
-//   Radnøkkel           Kunde[Kundenummer]
+//   Radnøkkel           common_dim_billto_customer[BillToCustomerNumber]
 //   Period              Dato[ÅrMåned]         (valgfritt, se 4b; med ÅrMåned-slicer: Periode[ÅrMåned], se 4c)
 //   Infokolonner        Kundenavn
 //   Verdier             [WIP]                (per side: beløpsmålet)
@@ -379,10 +383,10 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Forrige kommentar   [Forrige kommentar]
 //   History             [Historikk]           (valgfritt, tidslinje ved klikk)
 //   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
-//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; med Format › History › Compare date column = CompareDato[DatoNr] og Compare customer column = CompareKunde[Kundenummer])
+//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; med Format › History › Compare date column = CompareDato[DatoNr] og Compare customer column = CompareKunde[CmpKunde])
 //   Bruker              [Bruker]
 //
-// Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet
+// Topp N (filter på visualet): BillToCustomerNumber, Topp 10, etter beløpsmålet
 // (Opp- og nedskrivninger: etter [OppNed størrelse]).
 //
 //   Side                     Kontekst          Sidefilter Report

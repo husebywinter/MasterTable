@@ -201,8 +201,8 @@ class HistoryCard extends FormattingSettingsCard {
     compareCustomerColumn = new formattingSettings.TextInput({
         name: "compareCustomerColumn",
         displayName: "Compare customer column",
-        description: "v1.44: a disconnected column of customer numbers, e.g. CompareKunde[Kundenummer]. The visual filters it to the customer shown in Compare, so Daily values only computes that customer.",
-        placeholder: "CompareKunde[Kundenummer]",
+        description: "v1.44: a disconnected column of customer numbers, e.g. CompareKunde[CmpKunde] (no relationship). The visual filters it to the customer shown in Compare, so Daily values only computes that customer.",
+        placeholder: "CompareKunde[CmpKunde]",
         value: ""
     });
 
