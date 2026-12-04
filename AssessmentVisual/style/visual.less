@@ -481,7 +481,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-track { width: 100%; padding: 3px 0; cursor: default; }
 .at-year-fill { display: flex; gap: 1px; height: 12px; border-radius: 3px; overflow: hidden; span { display: block; } &.plain { background: #c8c6c4; } }
 .at-year-cell.com { flex-direction: column; align-items: flex-start; justify-content: center; }
-.at-year-text { line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+.at-year-text { line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .at-year-cell.rep .at-year-text { color: @muted; font-style: italic; }
 .at-year-foot { color: @muted; font-size: 10.5px; }
 .at-year-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; color: @muted; font-size: 11px;
@@ -540,8 +540,10 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &:hover { text-decoration: underline; } }
 .at-year-cell.rev { background: #fbfbfb; border-bottom: 1px dashed #edebe9; color: @muted; font-size: 11.5px; }
 .at-year-cell.rev.num { font-weight: 400; }
-.at-year-cell.rev.mon { font-weight: 400; padding-left: 18px; position: relative; font-size: 11px; }
-.at-year-cell.rev.mon::before { content: ""; position: absolute; left: 8px; top: 0; height: 50%; width: 6px; border-left: 1px solid #c8c6c4; border-bottom: 1px solid #c8c6c4; }
+// v1.21: low version rows, the date straight under Month (no connector line)
+.at-year-cell.rev { padding: 3px 0; }
+.at-year-cell.rev.mon { font-weight: 400; font-size: 11px; font-variant-numeric: tabular-nums; }
+.at-year-cell.rev.mon.ind { padding-left: 6px; }
 .at-year-cell.rev .at-year-track { opacity: 0.55; }
 .at-year-cell.rev .at-rev-tag { background: #f3f2f1; color: @muted; }
 .at-year-cell.rev .at-rev-tag.removed { background: #fde7e9; color: @error; }
@@ -576,7 +578,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     &.long { font-variant-numeric: tabular-nums; border: 1px solid @head-border; border-radius: 3px; padding: 1px 6px; color: @text; }
     &.long:hover { border-color: @sel; }
 }
-.at-year-cell.rev.com { display: flex; align-items: baseline; gap: 8px; }
+.at-year-cell.rev.com { display: flex; flex-direction: row; align-items: baseline; gap: 10px; }
 .at-year-cell.rev.com .at-year-text { flex: 1; min-width: 0; }
 .at-year-cell.rev .at-rev-right { flex: none; white-space: nowrap; margin-left: auto; }
 // v1.19: Compare in its own box left of Comment history (same height; the card without dot and line)
@@ -594,7 +596,8 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-history-wrap .at-history-head { min-height: 22px; box-sizing: border-box; align-items: center; }
 
 // v1.20: the compared numbers side by side
-.at-cmp-table-wrap { margin-top: 14px; overflow-x: auto; }
+// v1.20.3: the table starts under the Age split column of the date rows (130 + 96 + 100 px + 3 gaps of 14 px)
+.at-cmp-table-wrap { margin-top: 14px; margin-left: 368px; overflow-x: auto; }
 .at-cmp-table {
     border-collapse: collapse; font-variant-numeric: tabular-nums;
     th { font-weight: 400; color: @muted; font-size: 11px; padding: 4px 10px; border-bottom: 1px solid @head-border; text-align: left; white-space: nowrap; }

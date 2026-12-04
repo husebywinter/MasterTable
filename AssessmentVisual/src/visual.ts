@@ -457,7 +457,7 @@ export class Visual implements IVisual {
             this.formats.splice(at, 0, undefined);
             if (dated) {
                 // Date (the status date saved with the comment) right after Month
-                this.columns.splice(at + 1, 0, { header: "Date", numeric: false });
+                this.columns.splice(at + 1, 0, { header: "Reporting Date", numeric: false });
                 this.columnRoles.splice(at + 1, 0, "date");
                 this.formats.splice(at + 1, 0, undefined);
             }
@@ -1613,7 +1613,9 @@ export class Visual implements IVisual {
             c.textContent = t;
             grid.appendChild(c);
         }
-        const rows = [...data.entries].reverse();
+        // v1.21: with a month's earlier versions open, only that month is shown (like ▾ on a customer)
+        const focus = [...this.openRevMonths].find(m => earlier(m).length && data.entries.some(e => e.month === m)) ?? null;
+        const rows = [...data.entries].reverse().filter(e => focus === null || e.month === focus);
         rows.forEach(e => {
             const cls = (extra: string) => ["at-year-cell", extra, e.month === data.to ? "now" : "", e.noComment ? "rep" : "",
                 e.removed ? "removed" : ""].filter(Boolean).join(" ");
@@ -1658,17 +1660,19 @@ export class Visual implements IVisual {
             const tog = document.createElement("button");
             tog.type = "button";
             tog.className = "at-rev-toggle";
-            tog.textContent = open ? "▾ Hide earlier versions" : `${older.length} earlier version${older.length === 1 ? "" : "s"} ▸`;
+            const versions = `${older.length} earlier version${older.length === 1 ? "" : "s"}`;
+            tog.textContent = open ? `▾ Hide ${versions}` : `${versions} ▸`;
             tog.setAttribute("aria-expanded", String(open));
             tog.addEventListener("click", () => {
-                if (open) this.openRevMonths.delete(e.month);
-                else this.openRevMonths.add(e.month);
+                // One month at a time; closing it brings back the other months
+                this.openRevMonths.clear();
+                if (!open) this.openRevMonths.add(e.month);
                 const y = el.scrollTop;
                 this.renderYear();
                 el.scrollTop = y;
             });
             com.appendChild(tog);
-            if (open) older.forEach(r => this.revisionRow(grid, r, e.month));
+            if (open) older.forEach(r => this.revisionRow(grid, r, e.month, e.month === data.to));
         });
         el.appendChild(grid);
 
@@ -1687,7 +1691,6 @@ export class Visual implements IVisual {
         }
     }
 
-    /** An earlier version under its month in the year list: when, comment and who (no amount or age split). */
     /** The compared dates (YYYY-MM-DD, oldest first); default yesterday and today. */
     private compareList(): string[] {
         // v1.20.2: default yesterday against today
@@ -1991,7 +1994,7 @@ export class Visual implements IVisual {
         const posMax = Math.max(1, ...entries.map(e => Visual.bucketSum(e.details, n) || Math.max(e.amount ?? 0, 0)));
         const grid = document.createElement("div");
         grid.className = "at-year-grid at-cmp-grid";
-        for (const t of ["Date", ctx.label || "Amount", "Change", "Age split", ""]) {
+        for (const t of ["Reporting Date", ctx.label || "Amount", "Change", "Age split", ""]) {
             const c = document.createElement("div");
             c.className = "at-year-hd";
             c.textContent = t;
@@ -2081,13 +2084,13 @@ export class Visual implements IVisual {
             c.appendChild(span);
             head.appendChild(c);
         };
-        th("Date");
+        th("Reporting Date");
         cols.forEach(c => th(c.name, "num"));
         const fmt = (v: number) => this.format.format(v, "#,0");
         const chip = (d: number) => {
             const s = document.createElement("span");
             s.className = "at-cmp-chg " + (d > 0 ? "up" : d < 0 ? "down" : "");
-            s.textContent = d === 0 ? "±0" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`;
+            s.textContent = d === 0 ? "0" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`;
             return s;
         };
         const body = t.createTBody();
@@ -2125,10 +2128,11 @@ export class Visual implements IVisual {
         return wrap;
     }
 
-    private revisionRow(grid: HTMLElement, r: Revision, month: number): void {
+    /** An earlier version under its month (v1.21: one low row; the date under Month, the comment and who/when under Comment). */
+    private revisionRow(grid: HTMLElement, r: Revision, month: number, now: boolean): void {
         const cell = (extra: string) => {
             const c = document.createElement("div");
-            c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : ""].filter(Boolean).join(" ");
+            c.className = ["at-year-cell", "rev", extra, r.removed ? "removed" : "", now && extra === "mon" ? "ind" : ""].filter(Boolean).join(" ");
             grid.appendChild(c);
             return c;
         };

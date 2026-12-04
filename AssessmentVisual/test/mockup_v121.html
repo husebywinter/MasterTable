@@ -1,0 +1,119 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>v1.21 dummy – versjoner</title>
+<style>
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:12px;color:#252423;background:#fff;margin:16px;max-width:1180px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{font:inherit;border:1px solid #c8c6c4;background:#fff;border-radius:4px;padding:5px 12px;cursor:pointer}
+.tabs button.on{background:#0078d4;border-color:#0078d4;color:#fff}
+.panel{border:1px solid #e1dfdd;border-radius:6px;padding:10px 12px}
+.hh{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}.hh strong{font-size:13px}
+.muted{color:#605e5c}
+.grid{display:grid;grid-template-columns:110px 110px 100px minmax(200px,1fr) minmax(260px,1.3fr);column-gap:14px}
+.grid>div{padding:7px 6px;border-bottom:1px solid #edebe9;min-width:0}
+.hd{color:#605e5c;border-bottom:1px solid #c8c6c4!important;font-size:11.5px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.mrow{background:#f3f8fd}
+.mon{font-weight:600;border-left:2px solid #0078d4}
+.d{font-size:11px;padding:0 5px;border-radius:3px;background:#e7f3e7;color:#107c10}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:4px}.bar span{display:block}
+.rem{color:#a4262c;font-style:italic}
+.btn{border:0;background:none;color:#0078d4;cursor:pointer;font:inherit;padding:0;font-size:11px}
+.tag{font-size:10.5px;padding:0 6px;border-radius:8px;background:#f3f2f1;color:#605e5c;white-space:nowrap}
+.tag.removed{background:#fde7e9;color:#a4262c}
+.meta{color:#605e5c;font-size:11px;white-space:nowrap}
+.txt{overflow-wrap:anywhere;white-space:pre-wrap}
+.new{outline:2px solid #f2c94c;outline-offset:1px;border-radius:2px}
+/* A: compact rows spanning the empty columns */
+.vA{grid-column:2 / 6;display:grid!important;grid-template-columns:92px minmax(0,1fr) auto;gap:10px;align-items:baseline;background:#fbfbfb;border-bottom:1px dashed #edebe9!important;font-size:11.5px;padding:4px 6px!important}
+.vA .when{color:#605e5c;font-variant-numeric:tabular-nums}
+.rv{background:#fbfbfb;border-bottom:1px dashed #edebe9!important;padding:4px 6px!important;font-size:11.5px}
+.rv.mon2{color:#605e5c;font-size:11px;font-variant-numeric:tabular-nums}
+.rv.com{display:flex!important;gap:10px;align-items:baseline}.rv.com .txt{flex:1;min-width:0}.rv.com .meta{flex:none;margin-left:auto}
+.vAm{background:#fbfbfb;border-bottom:1px dashed #edebe9!important}
+/* B: thread inside the comment cell */
+.thread{margin-top:6px;border-left:2px solid #e1dfdd;padding-left:10px;display:flex;flex-direction:column;gap:6px}
+.th-it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:11.5px}
+.th-it .meta{grid-column:1 / 3}
+/* C: a log under the month */
+.log{grid-column:1 / 6;background:#fbfbfb;padding:6px 10px 10px 24px!important}
+.log table{border-collapse:collapse;width:100%;font-size:11.5px}
+.log th{color:#605e5c;font-weight:400;text-align:left;border-bottom:1px solid #c8c6c4;padding:3px 8px}
+.log td{border-bottom:1px dashed #edebe9;padding:4px 8px;vertical-align:top}
+.log td.c{overflow-wrap:anywhere;width:55%}
+.log td.n{white-space:nowrap;color:#605e5c;font-variant-numeric:tabular-nums}
+/* compare table */
+.cmp{border-collapse:collapse;margin-top:6px;font-size:11.5px}
+.cmp th{color:#605e5c;font-weight:400;text-align:right;padding:3px 10px;border-bottom:1px solid #c8c6c4;vertical-align:bottom}
+.cmp th:first-child,.cmp td:first-child{text-align:left}
+.cmp td{padding:4px 10px;text-align:right;border-bottom:1px solid #edebe9;font-variant-numeric:tabular-nums}
+.chg{display:block;font-size:10.5px;color:#605e5c}.chg.up{color:#b35c00}.chg.dn{color:#107c10}
+.note{margin-top:14px;padding:10px;border:1px dashed #c8c6c4;color:#605e5c;line-height:1.55}
+h3{font-size:13px;margin:22px 0 6px}
+</style></head><body>
+
+<div class="tabs" id="tabs">
+  <button data-v="A" class="on">Forslag · kompakte rader</button>
+  <button data-v="now">Slik er det nå (v1.20)</button>
+  <label style="margin-left:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="few"> Vis bare de 3 nyeste først («Show all 9»)</label>
+</div>
+
+<div class="panel">
+  <div class="hh"><strong>Comment history</strong><span class="muted">100764 · Forsvarsbygg · Nov 2025 – Dec 2026</span></div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="note" id="note"></div>
+
+<h3>Compare dates – tabellen (0 uten ▲/▼ og fortegn)</h3>
+<table class="cmp">
+  <tr><th>Reporting Date</th><th>Total WIP</th><th>Gross WIP<br>0-30 Days</th><th>Gross WIP<br>31-60 Days</th><th>Net On<br>Account</th></tr>
+  <tr><td>04.12.2026</td><td><b>3 596 000</b><span class="chg">0</span></td><td>1 123 287<span class="chg up">+12 400</span></td><td>887 878<span class="chg">0</span></td><td>−2 224<span class="chg dn">−1 100</span></td></tr>
+  <tr><td>03.12.2026</td><td><b>3 596 000</b></td><td>1 110 887</td><td>887 878</td><td>−1 124</td></tr>
+</table>
+<div class="note"><b>Reporting Date:</b> kolonnen «Date» heter «Reporting Date» overalt: i tabellen (ved Month), i Compare dates (radene og tabellen), i 14-månederslisten og i versjonsradene.</div>
+
+<script>
+const V=[
+ {when:"03.12.2026",at:"3 Dec, 13:58",txt:"ss",tag:"Replaced"},
+ {when:"31.12.2026",at:"3 Dec, 13:55",txt:null,tag:"Removed"},
+ {when:"02.12.2026",at:"2 Dec, 15:28",txt:"Ikke nå lenger",tag:"Replaced"},
+ {when:"02.12.2026",at:"2 Dec, 15:21",txt:"Louis liker damer fra lista",tag:"Replaced"},
+ {when:"02.12.2026",at:"2 Dec, 13:26",txt:"Heisann hoppsan",tag:"Replaced"},
+ {when:"01.12.2026",at:"1 Dec, 17:55",txt:"werwerwerwrwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwerwer",tag:"Replaced"},
+ {when:"01.12.2026",at:"1 Dec, 15:15",txt:"WIP ok",tag:"Replaced"},
+ {when:"31.12.2026",at:"1 Dec, 15:14",txt:null,tag:"Removed"},
+ {when:"01.12.2026",at:"1 Dec, 12:02",txt:"Hi there",tag:"Replaced"}];
+const C=["#17414d","#5fbf9a","#f0d264","#f2a33a","#e5534b"],F=[.06,.48,.15,.03,.15];
+const bar=`<div class="bar">${F.map((f,i)=>`<span style="flex:${f};background:${C[i]}${i==0?";margin-right:2px":""}"></span>`).join("")}</div>`;
+let v="A",vOpen=true,vAll=false;
+const txt=r=>r.txt?`<span class="txt">${r.txt}</span>`:`<span class="rem">Comment removed</span>`;
+const tag=r=>`<span class="tag ${r.tag=="Removed"?"removed":""}">${r.tag}</span>`;
+const toggle=()=>`<button class="btn" onclick="vOpen=!vOpen;draw()">${vOpen?"▾ Hide":"▸ Show"} ${V.length} earlier versions</button>`;
+function month(extra){return `<div class="mon mrow">Dec 2026</div>
+<div class="num mrow"><b>47 168 933</b></div><div class="mrow"><span class="d">▼ 1 390 910</span></div><div class="mrow">${bar}</div>
+<div class="mrow"><span class="rem">Comment removed</span><div class="meta">torw · removed 3 Dec, 15:50</div>${toggle()}${extra||""}</div>`;}
+function draw(){
+ let h=`<div class="hd">Month</div><div class="hd num">Total WIP</div><div class="hd">Change</div><div class="hd">Age split</div><div class="hd">Comment</div>`;
+ if(v=="A"){
+  h+=month();
+  const few=document.getElementById("few").checked, list=few&&!vAll?V.slice(0,3):V;
+  if(vOpen) h+='<div class="blue" style="display:contents">';
+  if(vOpen) list.forEach(r=>{h+=`<div class="rv mon2">${r.when}</div><div class="rv"></div><div class="rv"></div><div class="rv"></div><div class="rv com"><span class="txt">${r.txt??'<span class="rem">Comment removed</span>'}</span><span class="meta">torw · ${r.at} ${tag(r)}</span></div>`;});
+  if(vOpen&&few) h+=`<div class="rv mon2"></div><div class="rv" style="grid-column:2/6"><button class="btn" onclick="vAll=!vAll;draw()">${vAll?"Show fewer":`Show all ${V.length}`}</button></div>`;
+  if(vOpen) h+='</div>';
+ } else {
+  h+=month();
+  if(vOpen) V.forEach(r=>{h+=`<div style="background:#fbfbfb;color:#605e5c;font-size:11px;padding-left:18px;height:34px">└ ${r.when}</div><div style="background:#fbfbfb"></div><div style="background:#fbfbfb"></div><div style="background:#fbfbfb"></div><div style="background:#fbfbfb;white-space:nowrap">${txt(r).replace('class="txt"','')}<div class="meta" style="text-align:right">torw · ${r.at} ${tag(r)}</div></div>`;});
+ }
+ const nov=`<div class="mon" style="border-left-color:#c8c6c4">Nov 2026</div><div class="num"><b>48 559 843</b></div><div><span class="d" style="background:#fdf0e1;color:#b35c00">▲ 812 400</span></div><div>${bar}</div><div><i class="muted">No comment submitted</i></div>`;;
+ const oct=nov.replace("Nov 2026","Oct 2026").replace("48 559 843","47 747 443").replace("▲ 812 400","▲ 1 204 300");
+ if(!(v=="A"&&vOpen)) h+=nov+oct;
+ document.getElementById("grid").innerHTML=h;
+ document.getElementById("note").innerHTML={
+  A:"<b>Forslag:</b> når versjonene er åpne, vises bare den måneden (som ▾ ved en kunde på første side): Nov og Oct skjules, og «Hide 9 earlier versions» henter dem tilbake. Kolonnene er som før: datoen under Month, kommentaren og «torw · tid · Replaced» under Comment. Radene er lave (én linje når kommentaren er kort), kommentaren brytes (også lange ord uten mellomrom) og «torw · …» står alltid til høyre for den, aldri oppå. Ingen nye «Reporting Date»-tekster; bare overskriftene som het «Date» får det navnet.",
+  now:"<b>Slik er det nå:</b> høye rader med tomme kolonner, og lange ord går ut over «torw · …»."}[v]+"<br>I alle forslagene brytes kommentaren (også lange ord) og legger seg aldri over «torw · submitted».";
+}
+document.getElementById("few").onchange=()=>{vAll=false;draw()};
+document.getElementById("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;v=b.dataset.v;vAll=false;vOpen=true;document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x==b));draw();};
+draw();
+</script>
+</body></html>
