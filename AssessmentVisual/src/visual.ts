@@ -92,6 +92,11 @@ export class Visual implements IVisual {
     private settings: VisualFormattingSettingsModel;
 
     private readonly titleEl: HTMLElement;
+    /** v1.23: the month shown (top right) and Selected / All values. */
+    private readonly periodEl: HTMLSelectElement;
+    private readonly viewEl: HTMLElement;
+    private chosenPeriod: number | null = null;
+    private valueView: "selected" | "all" = "selected";
     /** Role of each visible column, for hiding key and detail columns without reloading the data. */
     private columnRoles: Array<"key" | "info" | "detail" | "after" | "month" | "date" | "other"> = [];
     private readonly statusEl: HTMLElement;
@@ -215,6 +220,33 @@ export class Visual implements IVisual {
         this.titleEl = document.createElement("div");
         this.titleEl.className = "at-title";
         top.append(this.titleEl);
+        // v1.23: top right, the month shown on Month and which numbers are shown
+        const right = document.createElement("div");
+        right.className = "at-top-right";
+        this.viewEl = document.createElement("div");
+        this.viewEl.className = "at-seg";
+        this.viewEl.setAttribute("role", "group");
+        this.viewEl.setAttribute("aria-label", "Numbers shown");
+        for (const [v, text, tip] of [["selected", "Selected", "Gross WIP, 61-90, 91+, Net On Account and Total WIP"], ["all", "All", "Every number"]] as const) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.view = v;
+            b.textContent = text;
+            b.title = tip;
+            b.addEventListener("click", () => {
+                if (this.valueView === v) return;
+                this.valueView = v;
+                this.render();
+            });
+            this.viewEl.appendChild(b);
+        }
+        this.periodEl = document.createElement("select");
+        this.periodEl.className = "at-period";
+        this.periodEl.title = "Month shown";
+        this.periodEl.setAttribute("aria-label", "Month shown");
+        this.periodEl.addEventListener("change", () => this.choosePeriod(Number(this.periodEl.value)));
+        right.append(this.viewEl, this.periodEl);
+        top.append(right);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -393,6 +425,7 @@ export class Visual implements IVisual {
         }
 
         const idx = Visual.indexColumns(cols);
+        Visual.orderValues(idx, cols);
         this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
         this.columnRoles = idx.shown.map((i, n) => idx.keys.includes(i) ? "key" : n < idx.labelCount ? "info"
@@ -416,7 +449,7 @@ export class Visual implements IVisual {
         if (idx.period >= 0) {
             months = rows.map(r => periodKey(Visual.cell(r[idx.period])));
             this.periods = Array.from(new Set(months.filter((m): m is number => m !== null))).sort((a, b) => a - b);
-            this.selectedPeriod = pickPeriod(this.periods, null);
+            this.selectedPeriod = pickPeriod(this.periods, this.chosenPeriod);
             rows.forEach((r, i) => {
                 const m = months[i];
                 if (m === null) return;
@@ -481,7 +514,8 @@ export class Visual implements IVisual {
         const source: SourceRow[] = rows.map((row, n) => {
             const m = rowMonths[n];
             const keys = [...(m !== null ? [String(m)] : []), ...idx.keys.map(i => keyText(row[i] as PrimitiveValue))];
-            const date = idx.statusDate < 0 ? undefined : drill && m !== null ? defaultDate(m) : this.statusIso;
+            // An earlier month picked top right gets that month's last day, like in the month view
+            const date = idx.statusDate < 0 ? undefined : m !== null && (drill || m !== this.statusMonth) ? defaultDate(m) : this.statusIso;
             const cells = idx.shown.map(i => this.cellText(Visual.cell(row[i]), cols[i]));
             const sort = idx.shown.map(i => Visual.sortValue(Visual.cell(row[i])));
             const raw = idx.shown.map(i => (Visual.isBlank(row[i]) ? null : Visual.cell(row[i]) as RawValue));
@@ -629,10 +663,75 @@ export class Visual implements IVisual {
         const showKeys = this.settings?.tableCard.showKeyColumns.value ?? true;
         this.columns.forEach((c, i) => {
             const role = this.columnRoles[i];
-            c.hidden = (role === "key" && !showKeys);
+            c.hidden = (role === "key" && !showKeys) || (role === "detail" && this.valueView === "selected" && Visual.isYoungBucket(c.header));
             c.detail = role === "detail";
             c.after = role === "after";
             c.label = role === "key" || role === "info";
+        });
+    }
+
+    /** v1.23: the numbers in the order Gross WIP, the age buckets, Net On Account, other Detail values, Total WIP. */
+    private static orderValues(idx: ColumnIndex, cols: DataViewMetadataColumn[]): void {
+        const from = idx.labelCount, to = idx.shown.length - idx.afterComment.length;
+        const rank = (i: number) => {
+            const name = cols[i].displayName;
+            if (cols[i].roles?.values) return 4;
+            if (/gross/i.test(name) && !/\d/.test(name)) return 0;
+            if (Visual.isBucket(name)) return 1;
+            if (Visual.isNet(name)) return 2;
+            return 3;
+        };
+        const part = idx.shown.slice(from, to).map((i, n) => ({ i, n })).sort((a, b) => rank(a.i) - rank(b.i) || a.n - b.n).map(x => x.i);
+        idx.shown.splice(from, part.length, ...part);
+    }
+
+    /** An age bucket by its name ("0-30 Days", "91+"). */
+    private static isBucket(label: string): boolean {
+        return /\d+\s*(-|–|\+)/.test(label);
+    }
+
+    /** The buckets Selected leaves out: up to 60 days ("0-30", "31-60"). */
+    private static isYoungBucket(label: string): boolean {
+        const m = /(\d+)\s*[-–]\s*(\d+)/.exec(label);
+        return !!m && Number(m[2]) <= 60;
+    }
+
+    /** v1.23: a month picked top right; unsaved changes must be saved or discarded first. */
+    private choosePeriod(month: number): void {
+        if (this.model?.changeCount) {
+            this.periodEl.value = String(this.selectedPeriod);
+            this.setStatus("Save or discard your changes before you change the month.", true);
+            return;
+        }
+        this.chosenPeriod = month;
+        this.loadData(this.lastDataView);
+        this.render();
+    }
+
+    /** The month picker lists the months in the data, newest first; the Selected / All switch shows when there are buckets to leave out. */
+    private applyTopControls(): void {
+        const list = this.periods.slice().sort((a, b) => b - a);
+        const key = list.join(",");
+        if (this.periodEl.dataset.list !== key) {
+            this.periodEl.dataset.list = key;
+            this.periodEl.replaceChildren(...list.map(m => {
+                const o = document.createElement("option");
+                o.value = String(m);
+                o.textContent = `${MONTH_NAMES[m % 100 - 1]} ${Math.floor(m / 100)}`;
+                return o;
+            }));
+        }
+        this.periodEl.style.display = list.length ? "" : "none";
+        if (this.selectedPeriod !== null) this.periodEl.value = String(this.selectedPeriod);
+        this.periodEl.disabled = this.drillCustomer !== null;
+        this.periodEl.title = this.drillCustomer !== null ? "Close the customer's months (▴) to change the month" : "Month shown";
+        const young = this.columns.some((c, i) => this.columnRoles[i] === "detail" && Visual.isYoungBucket(c.header));
+        this.viewEl.style.display = young ? "" : "none";
+        this.periodEl.parentElement?.parentElement?.classList.toggle("with-controls", young || list.length > 0);
+        this.viewEl.querySelectorAll("button").forEach(b => {
+            const on = b.dataset.view === this.valueView;
+            b.classList.toggle("on", on);
+            b.setAttribute("aria-pressed", String(on));
         });
     }
 
@@ -1070,6 +1169,7 @@ export class Visual implements IVisual {
 
     private render(): void {
         this.applyToolbar();
+        this.applyTopControls();
         this.table.setSelected(this.historyId);
         const t = this.settings.tableCard;
         const categories = parseCategories(t.categories.value);

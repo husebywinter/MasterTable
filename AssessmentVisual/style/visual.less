@@ -30,7 +30,20 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 4px;
-    &:has(.at-title:empty) { display: none; }
+    &:has(.at-title:empty):not(.with-controls) { display: none; }
+}
+
+// v1.23: top right, Selected / All and the month shown
+.at-top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.at-period {
+    font: inherit; color: @text; background: #fff; border: 1px solid @head-border; border-radius: 3px; padding: 2px 4px; cursor: pointer;
+    &:disabled { color: #a19f9d; cursor: default; }
+}
+.at-seg {
+    display: inline-flex; border: 1px solid @head-border; border-radius: 3px; overflow: hidden;
+    button { font: inherit; border: 0; background: #fff; color: @muted; padding: 2px 10px; cursor: pointer; }
+    button + button { border-left: 1px solid @head-border; }
+    button.on { background: @sel; color: #fff; }
 }
 
 .at-title {
