@@ -204,7 +204,6 @@ export class Visual implements IVisual {
     private drillMonthCol = -1;
     private lastDataView: DataView | undefined;
     /** Comment history opened by itself once, on the first row (v1.18); not again after the user closes it. */
-    private historyAutoDone = false;
     /** Compare card next to Latest (v1.18): shown, and the two dates (YYYY-MM-DD; null = the default). */
     private compareOn = true;
     private compareDates: string[] | null = null;
@@ -1215,16 +1214,7 @@ export class Visual implements IVisual {
                 clickable: this.historyEnabled(),
                 drill: this.selectedPeriod === null ? null : this.drillCustomer !== null ? "up" : "down"
             });
-            // v1.18: Comment history is open from the start, on the first row (the highest value)
-            if (!this.historyAutoDone && this.historyEnabled() && this.historyId === null) {
-                const first = this.table.visibleRows()[0];
-                if (first) {
-                    this.historyAutoDone = true;
-                    this.historyId = first.id;
-                    this.historyCustomer = this.historyRows.get(first.id)?.customer ?? null;
-                    this.table.setSelected(first.id);
-                }
-            }
+            // v1.28: Compare and Comment history open when a customer is clicked (no longer on the first row from the start)
         }
         this.renderHistory();
         this.updateButtons();
@@ -1271,13 +1261,10 @@ export class Visual implements IVisual {
             el.replaceChildren();
             return;
         }
+        // v1.28: nothing until a customer is clicked (no hint box)
         if (!row) {
             el.replaceChildren();
-            el.style.display = "";
-            const hint = document.createElement("div");
-            hint.className = "at-history-hint";
-            hint.textContent = "Click a customer to see the comment history.";
-            el.appendChild(hint);
+            el.style.display = "none";
             return;
         }
         const h = this.settings.historyCard;
@@ -1658,8 +1645,9 @@ export class Visual implements IVisual {
             wrap.appendChild(m);
             const place = () => {
                 const r = gear.getBoundingClientRect();
-                m.style.left = `${Math.max(4, r.left)}px`;
-                m.style.top = `${Math.max(4, r.top - m.offsetHeight - 4)}px`;
+                m.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - m.offsetWidth - 4))}px`;
+                const above = r.top - m.offsetHeight - 4;
+                m.style.top = `${above >= 4 ? above : r.bottom + 4}px`;
             };
             place();
             window.requestAnimationFrame(place);
@@ -1711,15 +1699,17 @@ export class Visual implements IVisual {
         who.textContent = `${data.who} · ${longMonth(data.from)} – ${longMonth(data.to)}`;
         const down = document.createElement("button");
         down.type = "button";
-        down.className = "at-year-btn open";
-        down.textContent = "▾";
+        // v1.27: a back arrow at the far left: to the table, or from a month's versions to all months
+        down.className = "at-back-arrow";
+        down.textContent = "\u2190";
         down.title = "Back to the table (Esc)";
         down.setAttribute("aria-label", down.title);
         down.addEventListener("click", () => {
-            this.yearOpen = false;
+            if (this.openRevMonths.size) this.openRevMonths.clear();
+            else this.yearOpen = false;
             this.renderYear();
         });
-        head.append(title, who);
+        head.append(down, title, who);
         const n = this.barSegmentCount();
         // v1.22: a month's comment texts (newest first): who submitted each one, and who later changed
         // (Edited) or cleared (Removed) it. A clearing is the end of the text it removed, not a row of its own.
@@ -1743,21 +1733,14 @@ export class Visual implements IVisual {
         const focus = [...this.openRevMonths].find(m => textsOf(m).length > 1 && data.entries.some(e => e.month === m)) ?? null;
         // v1.25: in a month's versions, "‹ All months" (or Esc) goes back to the list
         if (focus !== null) {
-            const back = document.createElement("button");
-            back.type = "button";
-            back.className = "at-back";
-            back.textContent = "\u2039 All months";
-            back.title = "Back to all months (Esc)";
-            back.addEventListener("click", () => {
-                this.openRevMonths.clear();
-                this.renderYear();
-            });
-            head.insertBefore(back, title);
+            down.title = "Back to all months (Esc)";
+            down.setAttribute("aria-label", down.title);
         }
         const legend = this.ageLegend(data.entries.find(e => e.details.length)?.details ?? [], data.label);
         if (legend) head.appendChild(legend);
-        // v1.25: the checkboxes in the top right corner, before ▾
-        head.append(this.partToggles(this.yearShow, () => this.renderYear()), down);
+        // v1.25: the checkboxes in the top right corner; v1.27: the gear right of them
+        head.append(this.partToggles(this.yearShow, () => this.renderYear()));
+        if (this.hasRevisionsField) head.appendChild(this.historySettings());
         el.appendChild(head);
         const grid = document.createElement("div");
         // v1.22: the open versions get the columns Submitted by and Changed by
@@ -1863,13 +1846,6 @@ export class Visual implements IVisual {
             this.drawYearChart(chart, data.entries, data.to);
         }
 
-        // Gear bottom left: the code, then "Show comment history"
-        if (this.hasRevisionsField) {
-            const foot = document.createElement("div");
-            foot.className = "at-year-settings";
-            foot.appendChild(this.historySettings());
-            el.appendChild(foot);
-        }
     }
 
     /** The compared dates (YYYY-MM-DD, oldest first); default yesterday and today. */
@@ -2157,18 +2133,18 @@ export class Visual implements IVisual {
         who.textContent = ctx.who;
         const down = document.createElement("button");
         down.type = "button";
-        down.className = "at-year-btn open";
-        down.textContent = "\u25BE";
+        down.className = "at-back-arrow";
+        down.textContent = "\u2190";
         down.title = "Back to the table (Esc)";
         down.setAttribute("aria-label", down.title);
         down.addEventListener("click", () => {
             this.compareListOpen = false;
             this.renderYear();
         });
-        head.append(title, who);
+        head.append(down, title, who);
         const legend = this.ageLegend(entries.find(e => e.details.length)?.details ?? [], ctx.label);
         if (legend) head.appendChild(legend);
-        head.append(this.partToggles(this.cmpShow, () => this.renderYear()), down);
+        head.append(this.partToggles(this.cmpShow, () => this.renderYear()));
         el.appendChild(head);
 
         const n = this.barSegmentCount();
@@ -2224,7 +2200,14 @@ export class Visual implements IVisual {
                 rm.appendChild(x);
             }
         });
-        if (this.cmpShow.categories) el.appendChild(grid);
+        // v1.28: the rows and the table on the left, the chart on the right when there is room (else under them)
+        const body = document.createElement("div");
+        body.className = "at-cmp-body";
+        const main = document.createElement("div");
+        main.className = "at-cmp-main";
+        body.appendChild(main);
+        el.appendChild(body);
+        if (this.cmpShow.categories) main.appendChild(grid);
         // + Add date: the last day of the month before the oldest date
         const add = document.createElement("button");
         add.type = "button";
@@ -2236,16 +2219,24 @@ export class Visual implements IVisual {
             this.compareDates = [isoDate(d), ...dates];
             this.renderHistory();
         });
-        el.appendChild(add);
+        main.appendChild(add);
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
-            el.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
+            main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
                 "Reporting Date", this.cmpShow.categories ? 368 : 0));
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
-            chart.className = "at-year-chart";
-            el.appendChild(chart);
+            chart.className = "at-year-chart side";
+            // About 90 px a date, at least 260 px
+            chart.style.flexBasis = `${Math.max(260, dates.length * 90 + 20)}px`;
+            body.appendChild(chart);
+            // Only beside when the rows and the table still fit; else under them (as before)
+            const wide = Array.from(main.querySelectorAll<HTMLElement>(".at-cmp-table-wrap, .at-year-grid")).some(x => x.scrollWidth > x.clientWidth + 1);
+            if (wide || chart.offsetTop > main.offsetTop + 4) {
+                body.classList.add("stacked");
+                chart.style.flexBasis = "";
+            }
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`));
         }
     }

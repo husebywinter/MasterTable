@@ -499,17 +499,18 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
     display: grid; grid-template-columns: 74px 96px 100px minmax(160px, 1.2fr) minmax(180px, 1.5fr);
     column-gap: 14px; align-items: center;
 }
-.at-year-hd { color: @muted; font-size: 11px; padding: 4px 0; border-bottom: 1px solid @head-border; }
+.at-year-hd { color: @muted; font-size: 11px; padding: 2px 0; border-bottom: 1px solid @head-border; }
 .at-year-hd:nth-child(2) { text-align: right; }
-.at-year-cell { padding: 5px 0; border-bottom: 1px solid #f3f2f1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
+// v1.28: compact rows (one line each when the comment is short), so the list, the table and the chart fit better on one page
+.at-year-cell { padding: 2px 0; border-bottom: 1px solid #f3f2f1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
 .at-year-cell.now { background: #f5f9fd; }
 .at-year-cell.mon { font-weight: 600; }
 .at-year-cell.mon.now { box-shadow: inset 2px 0 0 @sel; padding-left: 6px; }
 .at-year-cell.num { justify-content: flex-end; font-weight: 600; font-variant-numeric: tabular-nums; }
 .at-year-cell.chg .at-hc-delta { margin-left: 0; }
-.at-year-track { width: 100%; padding: 3px 0; cursor: default; }
-.at-year-fill { display: flex; gap: 1px; height: 12px; border-radius: 3px; overflow: hidden; span { display: block; } &.plain { background: #c8c6c4; } }
-.at-year-cell.com { flex-direction: column; align-items: flex-start; justify-content: center; }
+.at-year-track { width: 100%; padding: 1px 0; cursor: default; }
+.at-year-fill { display: flex; gap: 1px; height: 9px; border-radius: 3px; overflow: hidden; span { display: block; } &.plain { background: #c8c6c4; } }
+.at-year-cell.com { flex-direction: row; flex-wrap: wrap; align-items: baseline; align-content: center; column-gap: 8px; }
 .at-year-text { line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
 .at-year-cell.rep .at-year-text { color: @muted; font-style: italic; }
 .at-year-foot { color: @muted; font-size: 10.5px; }
@@ -547,6 +548,11 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-year-pos { border-left: 1px solid #a19f9d; padding-left: 1px; height: 16px; display: flex; align-items: center; }
 .at-year-pos .at-year-fill { border-radius: 0 3px 3px 0; }
 .at-year-chart { margin-top: 12px; border-top: 1px solid @head-border; padding-top: 6px; svg { display: block; } }
+// v1.28: Compare dates: the chart right of the rows and the table when there is room
+.at-cmp-body { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 24px; }
+.at-cmp-main { flex: 1 1 560px; min-width: 0; }
+.at-year-chart.side { flex: 0 1 auto; min-width: 0; margin-top: 0; border-top: 0; padding-top: 0; }
+.at-cmp-body.stacked { display: block; .at-year-chart.side { margin-top: 12px; border-top: 1px solid @head-border; padding-top: 6px; } }
 .at-year-hd.num { text-align: right; }
 .at-rev-grid .at-year-cell.det { color: @text; font-weight: 400; }
 .at-rev-grid .at-year-cell.old.det { color: @muted; }
@@ -567,7 +573,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-rev-grid .at-year-cell.by, .at-rev-grid .at-year-cell.cust { text-overflow: ellipsis; display: block; line-height: 24px; }
 
 /* v1.16: earlier versions under each month in the year list; gear bottom left of the list */
-.at-rev-toggle { font: inherit; font-size: 11px; color: @sel; background: none; border: none; padding: 0; margin-top: 2px; cursor: pointer;
+.at-rev-toggle { font: inherit; font-size: 11px; color: @sel; background: none; border: none; padding: 0; margin-top: 0; cursor: pointer;
     &:hover { text-decoration: underline; } }
 .at-year-cell.rev { background: #fbfbfb; border-bottom: 1px dashed #edebe9; color: @muted; font-size: 11.5px; }
 .at-year-cell.rev.num { font-weight: 400; }
@@ -660,7 +666,7 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-cmp-table {
     border-collapse: collapse; font-variant-numeric: tabular-nums;
     th { font-weight: 400; color: @muted; font-size: 11px; padding: 4px 10px; border-bottom: 1px solid @head-border; text-align: left; white-space: nowrap; }
-    td { padding: 4px 10px; border-bottom: 1px solid #f3f2f1; white-space: nowrap; vertical-align: top; }
+    td { padding: 2px 10px; border-bottom: 1px solid #f3f2f1; white-space: nowrap; vertical-align: top; }
     .num { text-align: right; }
     th { vertical-align: bottom; .h-label { display: inline-block; max-width: 7em; white-space: normal; line-height: 1.2; } }
     th.num { text-align: right; }
@@ -695,3 +701,12 @@ li.at-rev-header .at-rev-num { white-space: normal; line-height: 1.2; align-self
 .at-ev { font-size: 10.5px; padding: 0 6px; border-radius: 8px; white-space: nowrap; margin-left: 4px;
     &.edited { background: #eef4fb; color: @sel; }
     &.removed { background: #fde7e9; color: @error; } }
+
+// v1.27: back as an arrow at the far left of Comment history and Compare dates; the gear top right
+.at-back-arrow { font: inherit; font-size: 16px; line-height: 1; border: 1px solid @head-border; border-radius: 4px; background: #fff; color: @sel;
+    cursor: pointer; padding: 1px 7px 3px; align-self: center;
+    &:hover { background: #eef4fb; border-color: @sel; } }
+.at-year-head > .at-history-settings { align-self: center; margin-left: 8px; }
+
+// The cell class "bar" must not pick up margins from the page around the visual
+.at-year-grid .at-year-cell.bar { margin: 0; }
