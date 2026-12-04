@@ -1989,11 +1989,11 @@ export class Visual implements IVisual {
 
     }
 
-    /** The compared dates (YYYY-MM-DD, oldest first); default yesterday and today. */
+    /** The compared dates (YYYY-MM-DD, oldest first); default the last day of last month and today. */
     private compareList(): string[] {
-        // v1.20.2: default yesterday against today
+        // v1.38: default the last day of last month against today (was yesterday against today)
         const now = new Date();
-        const fallback = [isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)), isoDate(now)];
+        const fallback = [isoDate(new Date(now.getFullYear(), now.getMonth(), 0)), isoDate(now)];
         const list = (this.compareDates ?? fallback).slice().sort();
         // Always two dates at least; the same day twice is kept (e.g. today and today)
         return list.length >= 2 ? list : fallback;
@@ -2334,14 +2334,16 @@ export class Visual implements IVisual {
         const off = ageHd ? Math.max(0, Math.round(ageHd.getBoundingClientRect().left - grid.getBoundingClientRect().left)) : 0;
         if (this.cmpShow.table) {
             const dmy = (d: string) => d.split("-").reverse().join(".");
+            // v1.38: from the left edge over the full width; Reporting Date as wide as in Visual 1 (so the dates line up)
+            const firstHd = grid.isConnected ? grid.children[0] as HTMLElement | undefined : undefined;
+            const firstW = firstHd ? Math.round(firstHd.getBoundingClientRect().width) + 14 : 110;
             main.appendChild(this.compareTable(dates.map((d, i) => ({ label: dmy(d), title: this.compareNote(entries[i], d) })), entries, ctx.label,
-                "Reporting Date", off));
+                "Reporting Date", off, undefined, undefined, undefined, firstW));
         }
         if (this.cmpShow.history) {
             const chart = document.createElement("div");
-            // v1.29: the chart at the bottom; v1.30: it starts where Age split and the table start
+            // v1.29: the chart at the bottom; v1.38: from the left edge, like Comment history
             chart.className = "at-year-chart";
-            if (off) chart.style.paddingLeft = `${off}px`;
             el.appendChild(chart);
             this.drawYearChart(chart, entries, -1, dates.map(d => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(2, 4)}`), dates.map(d => Visual.tipNameOf(d)));
         }
@@ -2374,6 +2376,17 @@ export class Visual implements IVisual {
             this.renderHistory();
         };
         line.addEventListener("click", ev => save([...dates, dayAt(ev.clientX)]));
+        // v1.37.1: Clear at the right end of the line: back to the two default dates (v1.38: end of last month and today)
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "at-cmp-tl-clear";
+        clear.textContent = "Clear";
+        clear.title = "Remove the dates (back to the last day of last month and today)";
+        clear.addEventListener("click", () => {
+            this.compareDates = null;
+            this.renderHistory();
+        });
+        box.appendChild(clear);
         // A tick for each month, the name on every month (every second when there are many)
         let months = 0;
         for (let d = new Date(from.getFullYear(), from.getMonth(), 1); isoDate(d) <= range.max; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
@@ -2391,14 +2404,12 @@ export class Visual implements IVisual {
             }
             months++;
         }
-        // The dates: labels above the line (a label close to the one before it goes a step higher)
-        let lastPct = -100, raised = false;
+        // v1.37.1: the date labels every other above and below the line (oldest first)
+        const order = dates.map((iso, i) => ({ iso, i })).sort((a, b) => a.iso.localeCompare(b.iso) || a.i - b.i);
+        const below = new Set(order.filter((_, n) => n % 2 === 1).map(x => x.i));
         dates.forEach((iso, i) => {
-            const p = dayNo(iso) / span * 100;
-            raised = p - lastPct < 7 ? !raised : false;
-            lastPct = p;
             const lab = document.createElement("span");
-            lab.className = "at-cmp-tl-label" + (raised ? " up" : "");
+            lab.className = "at-cmp-tl-label" + (below.has(i) ? " below" : "");
             lab.style.left = pct(iso);
             lab.textContent = short(iso);
             const dot = document.createElement("span");
@@ -2485,12 +2496,14 @@ export class Visual implements IVisual {
      * before under each value; with more than two dates a last row with the change from the first to the last date.
      */
     private compareTable(rows: Array<{ label: string; title?: string }>, entries: HistoryEntry[], label: string, first: string, offset: number,
-        comments?: Array<string | null>, submitted?: string[], versions?: Array<{ count: number; open: () => void }>): HTMLElement {
+        comments?: Array<string | null>, submitted?: string[], versions?: Array<{ count: number; open: () => void }>, firstWidth?: number): HTMLElement {
         const wrap = document.createElement("div");
+        // v1.38: Compare dates like Comment history: the full width, Reporting Date as wide as in Visual 1 above
+        const spread = !comments && firstWidth !== undefined;
         // v1.26: with comments (Comment history) the table spans the width, Month and Total WIP as wide as in the list.
         // v1.29: Compare dates: the table always starts under Age split (the columns share the width there)
-        wrap.className = "at-cmp-table-wrap" + (comments ? " full" : offset > 0 ? " full aligned" : "");
-        if (offset > 0 && !comments) wrap.style.paddingLeft = `${offset}px`;
+        wrap.className = "at-cmp-table-wrap" + (comments || spread ? " full" : offset > 0 ? " full aligned" : "");
+        if (offset > 0 && !comments && !spread) wrap.style.paddingLeft = `${offset}px`;
         const t = document.createElement("table");
         t.className = "at-cmp-table";
         // v1.34: the same order as the main table: age buckets, Gross WIP, other values, Net On Account, Total WIP last
@@ -2510,6 +2523,13 @@ export class Visual implements IVisual {
             c.appendChild(span);
             head.appendChild(c);
         };
+        if (spread) {
+            const cg = t.appendChild(document.createElement("colgroup"));
+            const c0 = document.createElement("col");
+            c0.style.width = `${firstWidth}px`;
+            cg.appendChild(c0);
+            cols.forEach(() => cg.appendChild(document.createElement("col")));
+        }
         if (comments) {
             const cg = t.appendChild(document.createElement("colgroup"));
             const col = (cls: string) => { const c = document.createElement("col"); c.className = cls; cg.appendChild(c); };
