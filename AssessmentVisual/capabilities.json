@@ -471,6 +471,11 @@
                     "type": {
                         "text": true
                     }
+                },
+                "compareCustomerColumn": {
+                    "type": {
+                        "text": true
+                    }
                 }
             }
         }

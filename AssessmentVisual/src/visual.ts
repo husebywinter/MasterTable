@@ -20,7 +20,7 @@ import { ValueFormat, clockText, dateTimeText, keyText, parseIsoDateTime } from 
 import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api";
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
-import { DateFilter, KeyColumn, RefreshFilter, buildDateFilter, buildRefreshFilter, hasIllegalXml } from "./refresh";
+import { DateFilter, KeyColumn, RefreshFilter, buildDateFilter, buildKeyFilter, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
 import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
 import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
@@ -169,6 +169,7 @@ export class Visual implements IVisual {
     /** v1.43: the filters on the visual itself: the refresh trick and the Compare dates (applied together). */
     private refreshFilter: RefreshFilter | null = null;
     private dateFilter: DateFilter | null = null;
+    private customerFilter: DateFilter | null = null;
     private dateFilterKey = "";
     /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
     private statusMonth: number | null = null;
@@ -1101,7 +1102,7 @@ export class Visual implements IVisual {
 
     /** v1.43: the refresh filter and the Compare dates filter on the visual itself, together. */
     private applySelfFilters(): void {
-        const filters = [this.refreshFilter, this.dateFilter].filter(f => f !== null);
+        const filters = [this.refreshFilter, this.dateFilter, this.customerFilter].filter(f => f !== null);
         if (!filters.length) return;
         if (!this.selfFilterEnabled) {
             this.selfFilterEnabled = true;
@@ -1116,11 +1117,17 @@ export class Visual implements IVisual {
      * that column to the compared dates, so [Dagsverdier] only computes those days. Only when they change.
      */
     private syncCompareFilter(): void {
-        const filter = buildDateFilter(this.settings.historyCard.compareDateColumn.value, this.compareList());
-        const key = filter ? JSON.stringify(filter) : "";
+        const h = this.settings.historyCard;
+        const filter = buildDateFilter(h.compareDateColumn.value, this.compareList());
+        // v1.44: and the customer shown in Compare (its first key), so only that customer is computed
+        const shown = this.compareEl.style.display !== "none" && this.compareCtx ? this.compareCtx.customer.split("\u001f")[0] : null;
+        const k = this.keyColumns[0]?.type;
+        const customer = filter ? buildKeyFilter(h.compareCustomerColumn.value, shown, !!(k?.numeric || k?.integer)) : null;
+        const key = filter ? JSON.stringify([filter, customer]) : "";
         if (key === this.dateFilterKey) return;
         this.dateFilterKey = key;
         this.dateFilter = filter;
+        this.customerFilter = customer;
         this.applySelfFilters();
     }
 
@@ -1383,10 +1390,11 @@ export class Visual implements IVisual {
 
     /** Draws the timeline for the selected row, and the year list when it is open. */
     private renderHistory(): void {
-        this.syncCompareFilter();
         this.yearData = null;
         this.renderTimeline();
         this.renderYear();
+        // v1.44: after the Compare box is drawn, so its customer is known
+        this.syncCompareFilter();
     }
 
     /** Draws the timeline for the selected row from the current data (so it follows a save + refresh). */

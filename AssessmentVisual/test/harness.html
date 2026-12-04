@@ -160,11 +160,13 @@ function driftDataView() {
     // ?cmpfilter (v1.43): Compare date column = CompareDato[DatoNr]; [Dagsverdier] gives only the days in [picked - 10, picked]
     const inWindow = (y, mo, d) => {
       if (!CMPF) return true;
-      if (!window.cmpDates) return false;
+      if (!window.cmpDates || !window.cmpCustomer || !window.cmpCustomer.includes(CUR_NO)) return false;
       const t = new Date(y, mo - 1, d).getTime();
       return window.cmpDates.some(v => { const p = new Date(Math.floor(v / 10000), Math.floor(v / 100) % 100 - 1, v % 100).getTime(); return t <= p && t >= p - 10 * 864e5; });
     };
+    let CUR_NO = null;
     const daily = (wip, pm, no) => {
+      CUR_NO = no;
       const y = Math.floor(pm / 100), mo = pm % 100, n = new Date(y, mo, 0).getDate(), out = [];
       for (let d = 1; d <= n; d++) {
         const wd = new Date(y, mo - 1, d).getDay();
@@ -191,7 +193,7 @@ function driftDataView() {
       table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject() },
-      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]" } : {}) } } },
+      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[Kundenummer]" } : {}) } } },
     table: { columns: cols, rows } }];
 }
 
@@ -280,6 +282,8 @@ const host = {
     log(`FILTER ${obj}.${prop} ${JSON.stringify(f)}`);
     const cmp = [].concat(f).find(x => x && x.target && x.target.table === "CompareDato");
     window.cmpDates = cmp ? cmp.values : null;
+    const cust = [].concat(f).find(x => x && x.target && x.target.table === "CompareKunde");
+    window.cmpCustomer = cust ? cust.values : null;
     window.filterCount = (window.filterCount || 0) + 1;
     if (document.getElementById("nofilter").checked) return;
     if (document.getElementById("stalefirst").checked) update();   // old cache once, then fresh

@@ -280,56 +280,81 @@ Bruker = USERPRINCIPALNAME ()
 // 1) Ny tabell (Modelling › New table). IKKE lag relasjon til den:
 
 CompareDato =
-ADDCOLUMNS (
-    CALENDAR ( MIN ( common_dim_date[TheDate] ), MAX ( common_dim_date[TheDate] ) ),
-    "DatoNr", YEAR ( [Date] ) * 10000 + MONTH ( [Date] ) * 100 + DAY ( [Date] )
-)
+VAR fra = DATE ( YEAR ( TODAY () ) - 2, 1, 1 )    // to år tilbake er nok for Compare (14 måneder)
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( fra, TODAY () ),
+        "DatoNr", YEAR ( [Date] ) * 10000 + MONTH ( [Date] ) * 100 + DAY ( [Date] )
+    )
+
+// 1b) Ny tabell med kundene (v1.44; IKKE relasjon). Visualen filtrerer den til
+//     kunden som vises i Compare, så målet bare regner den ene kunden:
+
+CompareKunde =
+DISTINCT ( SELECTCOLUMNS ( Kunde, "Kundenummer", Kunde[Kundenummer] ) )
 
 // 2) Målet (målene på siden, ikke (måned)-målene; aldersmålene i SAMME
 //    rekkefølge som feltet Detail values). Period = common_dim_date[YearMonth]
-//    (tekst eller tall); TheDate må være en datokolonne.
+//    (tekst eller tall); TheDate må være en datokolonne. Hver IF stopper tidlig:
+//    uten valgte datoer, uten WIP eller uten valgte dager i måneden regnes ingenting.
 
 Dagsverdier =
-VAR felt = UNICHAR ( 9247 )    // ␟
-VAR rad = UNICHAR ( 9246 )     // ␞
-VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
-VAR valgte = VALUES ( CompareDato[Date] )
-// dagene i radens måned som ligger 0-10 dager før en valgt dato
-VAR dager =
-    FILTER (
-        CALCULATETABLE ( VALUES ( common_dim_date[TheDate] ), REMOVEFILTERS ( common_dim_date ), common_dim_date[YearMonth] = m ),
-        VAR d = common_dim_date[TheDate]
-        RETURN NOT ISEMPTY ( FILTER ( valgte, CompareDato[Date] >= d && CompareDato[Date] <= d + 10 ) )
-    )
-VAR tekst =
-    IF (
-        ISFILTERED ( CompareDato[DatoNr] ) && NOT ISBLANK ( m ) && NOT ISEMPTY ( dager ) && NOT ISBLANK ( [WIP] ),
-        CONCATENATEX (
-            dager,
-            VAR d = common_dim_date[TheDate]
-            VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d )
-            RETURN
-                IF (
-                    NOT ISBLANK ( v ),
-                    FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
-                        & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                        & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                        & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                        & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                        & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                        & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                ),
-            rad,
-            common_dim_date[TheDate], ASC
+IF (
+    ISFILTERED ( CompareDato[DatoNr] ) && ISFILTERED ( CompareKunde[Kundenummer] ),
+    VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
+    VAR k = SELECTEDVALUE ( Kunde[Kundenummer] )
+    RETURN
+        IF (
+            // bare kunden i Compare, og bare måneder med WIP
+            NOT ISBLANK ( m ) && k IN VALUES ( CompareKunde[Kundenummer] ) && NOT ISBLANK ( [WIP] ),
+            VAR felt = UNICHAR ( 9247 )    // ␟
+            VAR rad = UNICHAR ( 9246 )     // ␞
+            VAR valgte = VALUES ( CompareDato[Date] )
+            VAR fra = MINX ( valgte, CompareDato[Date] ) - 10
+            VAR til = MAXX ( valgte, CompareDato[Date] )
+            // dagene i radens måned som ligger 0-10 dager før en valgt dato
+            VAR dager =
+                FILTER (
+                    CALCULATETABLE (
+                        VALUES ( common_dim_date[TheDate] ),
+                        REMOVEFILTERS ( common_dim_date ),
+                        common_dim_date[YearMonth] = m,
+                        common_dim_date[TheDate] >= fra,
+                        common_dim_date[TheDate] <= til
+                    ),
+                    VAR d = common_dim_date[TheDate]
+                    RETURN NOT ISEMPTY ( FILTER ( valgte, CompareDato[Date] >= d && CompareDato[Date] <= d + 10 ) )
+                )
+            VAR tekst =
+                CONCATENATEX (
+                    dager,
+                    VAR d = common_dim_date[TheDate]
+                    VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d )
+                    RETURN
+                        IF (
+                            NOT ISBLANK ( v ),
+                            FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                        ),
+                    rad,
+                    common_dim_date[TheDate], ASC
+                )
+            RETURN IF ( tekst <> "", tekst )    // BLANK, ikke tom tekst, når det ikke er dagstall
         )
-    )
-RETURN IF ( tekst <> "", tekst )    // BLANK, ikke tom tekst, når det ikke er dagstall
+)
 
 // 3) I visualen:
 //    Daily values                          [Dagsverdier]
 //    Format › History › Compare date column CompareDato[DatoNr]
-//    Uten Compare date column filtreres ikke CompareDato, og målet gir BLANK
-//    (Compare viser da månedstall).
+//    Format › History › Compare customer column CompareKunde[Kundenummer]
+//    Uten begge filtreres ikke tabellene, og målet gir BLANK (Compare viser da
+//    månedstall). Bytt Kunde[Kundenummer] med kundenøkkelen i visualen (Radnøkkel).
+//    Når du klikker på en annen kunde eller endrer datoene, henter Power BI på nytt.
 
 // ── 5. Opp- og nedskrivninger: størst uansett fortegn ─────────────────────
 // Brukes bare i Topp N-filteret på den siden, så store nedskrivninger
@@ -354,7 +379,7 @@ OppNed størrelse = ABS ( [Opp- og nedskrivninger] )
 //   Forrige kommentar   [Forrige kommentar]
 //   History             [Historikk]           (valgfritt, tidslinje ved klikk)
 //   Revisions           [Revisjoner]          (valgfritt, versjoner ved klikk på måned)
-//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; med Format › History › Compare date column = CompareDato[DatoNr])
+//   Daily values        [Dagsverdier]         (valgfritt, dagstall til Compare, se 4d; med Format › History › Compare date column = CompareDato[DatoNr] og Compare customer column = CompareKunde[Kundenummer])
 //   Bruker              [Bruker]
 //
 // Topp N (filter på visualet): Kundenummer, Topp 10, etter beløpsmålet

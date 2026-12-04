@@ -198,6 +198,14 @@ class HistoryCard extends FormattingSettingsCard {
         value: ""
     });
 
+    compareCustomerColumn = new formattingSettings.TextInput({
+        name: "compareCustomerColumn",
+        displayName: "Compare customer column",
+        description: "v1.44: a disconnected column of customer numbers, e.g. CompareKunde[Kundenummer]. The visual filters it to the customer shown in Compare, so Daily values only computes that customer.",
+        placeholder: "CompareKunde[Kundenummer]",
+        value: ""
+    });
+
     maxEntries = new formattingSettings.NumUpDown({
         name: "maxEntries",
         displayName: "Number of months",
@@ -227,7 +235,7 @@ class HistoryCard extends FormattingSettingsCard {
 
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.compareDateColumn, this.maxEntries, this.recentMonths,
+    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.compareDateColumn, this.compareCustomerColumn, this.maxEntries, this.recentMonths,
         this.barSegments, this.color1, this.color2, this.color3, this.color4, this.color5];
 }
 

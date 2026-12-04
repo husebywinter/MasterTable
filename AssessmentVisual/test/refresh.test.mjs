@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { buildRefreshFilter, parseQueryName, hasIllegalXml, parseColumnRef, buildDateFilter } = require("../.tmp/test/refresh.js");
+const { buildRefreshFilter, parseQueryName, hasIllegalXml, parseColumnRef, buildDateFilter, buildKeyFilter } = require("../.tmp/test/refresh.js");
 
 assert.deepEqual(parseQueryName("Fakta.Kundenummer"), { table: "Fakta", column: "Kundenummer" });
 assert.deepEqual(parseQueryName("'Dato tabell'.MonthKey"), { table: "Dato tabell", column: "MonthKey" });
@@ -40,4 +40,9 @@ assert.equal(df.filterType, 1);
 assert.deepEqual(df.values, [20261117, 20261130]);
 assert.equal(buildDateFilter("", ["2026-11-30"]), null);
 assert.equal(buildDateFilter("CompareDato[DatoNr]", []), null);
+// v1.44: the Compare customer
+assert.deepEqual(buildKeyFilter("CompareKunde[Kundenummer]", "100107", true).values, [100107]);
+assert.deepEqual(buildKeyFilter("CompareKunde[Kundenummer]", "K-17", false).values, ["K-17"]);
+assert.equal(buildKeyFilter("CompareKunde[Kundenummer]", null, true), null);
+assert.equal(buildKeyFilter("", "100107", true), null);
 console.log("Refresh tests passed");

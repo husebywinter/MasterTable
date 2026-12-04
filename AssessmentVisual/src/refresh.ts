@@ -56,7 +56,25 @@ export interface DateFilter {
     target: { table: string; column: string };
     filterType: number;
     operator: "In";
-    values: number[];
+    values: Array<number | string>;
+}
+
+/**
+ * v1.44: the customer shown in Compare as a basic filter on a disconnected column (e.g.
+ * CompareKunde[Kundenummer]), so [Dagsverdier] only computes that customer. A number when the key is numeric.
+ */
+export function buildKeyFilter(columnRef: string | undefined, key: string | null, numeric: boolean): DateFilter | null {
+    const target = parseColumnRef(columnRef);
+    if (!target || key === null || key === "") return null;
+    const value = numeric && Number.isFinite(Number(key)) ? Number(key) : key;
+    return {
+        // eslint-disable-next-line powerbi-visuals/no-http-string
+        $schema: "http://powerbi.com/product/schema#basic",
+        target,
+        filterType: 1,
+        operator: "In",
+        values: [value]
+    };
 }
 
 /**
