@@ -173,6 +173,8 @@ export class Visual implements IVisual {
     /** v1.44.1: the Compare filters are only sent with the Daily values field. */
     private hasDailyField = false;
     private dateFilterKey = "";
+    /** v1.44.2: the report has Compare filters saved (e.g. a customer from v1.44): replaced on the first sync. */
+    private staleCompare = false;
     /** Month (YYYYMM) of the Statusdato field; null when not in use or blank. */
     private statusMonth: number | null = null;
     /** The status date as YYYY-MM-DD, saved with the snapshot amount; null when blank. */
@@ -740,6 +742,8 @@ export class Visual implements IVisual {
     private replaceOldFilter(options: VisualUpdateOptions, dataView: DataView | undefined): void {
         if (this.filterChecked || this.keyColumns.length === 0) return;
         this.filterChecked = true;
+        // v1.44.2: a saved basic filter ("values") is a Compare date/customer filter; cleared or replaced once
+        this.staleCompare = /"values"\s*:\s*\[/.test(JSON.stringify(options.jsonFilters ?? []));
         const saved = JSON.stringify(options.jsonFilters ?? []) + JSON.stringify(dataView?.metadata?.objects?.general ?? {});
         if (hasIllegalXml(saved)) this.refreshData(false);
     }
@@ -1104,9 +1108,13 @@ export class Visual implements IVisual {
     }
 
     /** v1.43: the refresh filter and the Compare dates filter on the visual itself, together. */
-    private applySelfFilters(): void {
+    private applySelfFilters(clear = false): void {
         const filters = [this.refreshFilter, this.dateFilter, this.customerFilter].filter(f => f !== null);
-        if (!filters.length) return;
+        if (!filters.length) {
+            // v1.44.2: no filters left: remove the saved ones (otherwise an old Compare customer keeps filtering)
+            if (clear) this.host.applyJsonFilter(null as unknown as powerbi.IFilter, "general", "selfFilter", powerbi.FilterAction.remove);
+            return;
+        }
         if (!this.selfFilterEnabled) {
             this.selfFilterEnabled = true;
             this.host.persistProperties({ merge: [{ objectName: "general", selector: null, properties: { selfFilterEnabled: true } }] });
@@ -1128,11 +1136,12 @@ export class Visual implements IVisual {
         const k = this.keyColumns[0]?.type;
         const customer = filter ? buildKeyFilter(h.compareCustomerColumn.value, shown, !!(k?.numeric || k?.integer)) : null;
         const key = filter ? JSON.stringify([filter, customer]) : "";
-        if (key === this.dateFilterKey) return;
+        if (key === this.dateFilterKey && !this.staleCompare) return;
+        this.staleCompare = false;
         this.dateFilterKey = key;
         this.dateFilter = filter;
         this.customerFilter = customer;
-        this.applySelfFilters();
+        this.applySelfFilters(true);
     }
 
     /** Called when new data arrives: ends a pending refresh. */

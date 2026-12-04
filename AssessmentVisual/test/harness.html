@@ -297,7 +297,7 @@ const host = {
   }
 };
 function update() {
-  visual.update({ dataViews: dataView(), type: 2 | 4, viewport: { width: 1000, height: 520 } });
+  visual.update({ dataViews: dataView(), type: 2 | 4, viewport: { width: 1000, height: 520 }, ...(location.search.includes("stale") && !window.filterCount ? { jsonFilters: [{ target: { table: "CompareKunde", column: "CmpKunde" }, filterType: 1, operator: "In", values: [100107] }] } : {}) });
 }
 visual = plugin.create({ element: document.getElementById("host"), host });
 update();
