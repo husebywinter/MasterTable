@@ -299,8 +299,11 @@ DISTINCT ( SELECTCOLUMNS ( common_dim_billto_customer, "CmpKunde", common_dim_bi
 
 // 2) Målet (målene på siden, ikke (måned)-målene; aldersmålene i SAMME
 //    rekkefølge som feltet Detail values). Period = common_dim_date[YearMonth]
-//    (tekst eller tall); TheDate må være en datokolonne. Hver IF stopper tidlig:
-//    uten valgte datoer, uten WIP eller uten valgte dager i måneden regnes ingenting.
+//    (tekst eller tall). Dagene hentes fra Query1[SnapshotDate] (daglige snapshots),
+//    og hvert mål regnes med SnapshotDate = dagen, så relasjonen til
+//    common_dim_date ikke betyr noe. Aldersmålene må, som [Total WIP 2], ta siste
+//    SnapshotDate i konteksten. Hver IF stopper tidlig: uten valgte datoer, uten WIP
+//    eller uten valgte dager i måneden regnes ingenting.
 
 Dagsverdier =
 IF (
@@ -310,43 +313,45 @@ IF (
     RETURN
         IF (
             // bare kunden i Compare, og bare måneder med WIP
-            NOT ISBLANK ( m ) && k IN VALUES ( CompareKunde[CmpKunde] ) && NOT ISBLANK ( [WIP] ),
+            NOT ISBLANK ( m ) && k IN VALUES ( CompareKunde[CmpKunde] ) && NOT ISBLANK ( [Total WIP 2] ),
             VAR felt = UNICHAR ( 9247 )    // ␟
             VAR rad = UNICHAR ( 9246 )     // ␞
             VAR valgte = VALUES ( CompareDato[Date] )
-            VAR fra = MINX ( valgte, CompareDato[Date] ) - 10
-            VAR til = MAXX ( valgte, CompareDato[Date] )
-            // dagene i radens måned som ligger 0-10 dager før en valgt dato
+            // radens måned (første og siste dag)
+            VAR mndDager =
+                CALCULATETABLE ( VALUES ( common_dim_date[TheDate] ), REMOVEFILTERS ( common_dim_date ), common_dim_date[YearMonth] = m )
+            VAR fra = MAX ( MINX ( valgte, CompareDato[Date] ) - 10, MINX ( mndDager, common_dim_date[TheDate] ) )
+            VAR til = MIN ( MAXX ( valgte, CompareDato[Date] ), MAXX ( mndDager, common_dim_date[TheDate] ) )
+            // snapshot-dagene i måneden som ligger 0-10 dager før en valgt dato
             VAR dager =
                 FILTER (
                     CALCULATETABLE (
-                        VALUES ( common_dim_date[TheDate] ),
+                        VALUES ( Query1[SnapshotDate] ),
                         REMOVEFILTERS ( common_dim_date ),
-                        common_dim_date[YearMonth] = m,
-                        common_dim_date[TheDate] >= fra,
-                        common_dim_date[TheDate] <= til
+                        Query1[SnapshotDate] >= fra,
+                        Query1[SnapshotDate] <= til
                     ),
-                    VAR d = common_dim_date[TheDate]
+                    VAR d = Query1[SnapshotDate]
                     RETURN NOT ISEMPTY ( FILTER ( valgte, CompareDato[Date] >= d && CompareDato[Date] <= d + 10 ) )
                 )
             VAR tekst =
                 CONCATENATEX (
                     dager,
-                    VAR d = common_dim_date[TheDate]
-                    VAR v = CALCULATE ( [WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d )
+                    VAR d = Query1[SnapshotDate]
+                    VAR v = CALCULATE ( [Total WIP 2], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d )
                     RETURN
                         IF (
                             NOT ISBLANK ( v ),
                             FORMAT ( d, "yyyy-MM-dd" ) & felt & FORMAT ( v, "0" )
-                                & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                                & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                                & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                                & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                                & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
-                                & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( common_dim_date ), common_dim_date[TheDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 0-30 Days], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 31-60 Days], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 61-90 Days], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP 91+ Days], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Gross WIP], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
+                                & felt & FORMAT ( CALCULATE ( [Net On Account], REMOVEFILTERS ( common_dim_date ), Query1[SnapshotDate] = d ), "0" )
                         ),
                     rad,
-                    common_dim_date[TheDate], ASC
+                    Query1[SnapshotDate], ASC
                 )
             RETURN IF ( tekst <> "", tekst )    // BLANK, ikke tom tekst, når det ikke er dagstall
         )
