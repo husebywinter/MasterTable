@@ -1,0 +1,7 @@
+CompareDato =
+VAR fra = DATE ( YEAR ( TODAY () ) - 2, 1, 1 )
+RETURN
+    ADDCOLUMNS (
+        CALENDAR ( fra, TODAY () ),
+        "DatoNr", YEAR ( [Date] ) * 10000 + MONTH ( [Date] ) * 100 + DAY ( [Date] )
+    )

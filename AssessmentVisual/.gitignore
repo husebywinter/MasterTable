@@ -8,5 +8,6 @@ dist/*
 !dist/*_DAX.txt
 !dist/*_SQL.txt
 !dist/Invoice Unpaid/
+!dist/Revenue Adjustment/
 webpack.statistics.*.html
 certs/

@@ -1,0 +1,12 @@
+Comment =
+VAR d = MAX ( common_dim_date[TheDate] )
+VAR m = YEAR ( d ) * 100 + MONTH ( d )
+RETURN
+    IF (
+        HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+        CALCULATE (
+            MAX ( vw_DriftOppdragComment[Comment] ),
+            vw_DriftOppdragComment[MonthKey] = m,
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
+        )
+    )
