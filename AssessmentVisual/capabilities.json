@@ -67,6 +67,12 @@
             "description": "Optional. The customer's comments per month, from the [Historikk] measure (see DriftOppdrag_DAX.txt). Shown as a timeline when a row is clicked (Format › History)."
         },
         {
+            "name": "revisions",
+            "kind": "Measure",
+            "displayName": "Revisions",
+            "description": "Optional. Every version of the customer's comments, from the [Revisjoner] / Revision measure. Shown in the 14-month list after the ⚙ (Format › History › Comment history settings (⚙))."
+        },
+        {
             "name": "dailyValues",
             "kind": "Measure",
             "displayName": "Daily values",
@@ -121,6 +127,9 @@
                     },
                     "valueGroup3": {
                         "max": 10
+                    },
+                    "revisions": {
+                        "max": 1
                     }
                 }
             ],
@@ -180,6 +189,11 @@
                         {
                             "for": {
                                 "in": "history"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "revisions"
                             }
                         },
                         {
@@ -450,6 +464,11 @@
                     "type": {
                         "bool": true
                     }
+                },
+                "showPeriod": {
+                    "type": {
+                        "bool": true
+                    }
                 }
             }
         },
@@ -538,6 +557,11 @@
                 "compareCustomerColumn": {
                     "type": {
                         "text": true
+                    }
+                },
+                "showGear": {
+                    "type": {
+                        "bool": true
                     }
                 }
             }

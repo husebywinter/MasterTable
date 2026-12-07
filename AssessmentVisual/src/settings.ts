@@ -197,11 +197,12 @@ class ToolbarCard extends FormattingSettingsCard {
     showSearch = toggle("showSearch", "Search box", false);
     showStatusDate = toggle("showStatusDate", "Status date", true, "«Status as of 30.11.2026 · November 2026». Saving is still blocked if the date is missing.");
     showOnlyChanged = toggle("showOnlyChanged", "Only changed", false);
+    showPeriod = toggle("showPeriod", "Month picker", false, "v1.45.3: the month button top right (with the Period field). Off: the table shows the newest month with values.");
 
     name: string = "toolbar";
     displayName: string = "Toolbar";
     slices: Array<FormattingSettingsSlice> = [
-        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showStatusDate
+        this.showSave, this.showDiscard, this.showDownload, this.showRefresh, this.showAdmin, this.showSearch, this.showOnlyChanged, this.showPeriod, this.showStatusDate
     ];
 }
 
@@ -211,6 +212,7 @@ const color = (name: string, displayName: string, value: string) =>
 
 class HistoryCard extends FormattingSettingsCard {
     show = toggle("show", "Show history on click", true, "Click a row to see the customer's comments per month. Needs the History field.");
+    showGear = toggle("showGear", "Comment history settings (⚙)", false, "v1.45.3: the gear in the 14-month list (code «mc») that shows earlier versions and cleared comments. Needs the Revisions field.");
 
     amountLabel = new formattingSettings.TextInput({
         name: "amountLabel",
@@ -273,7 +275,7 @@ class HistoryCard extends FormattingSettingsCard {
 
     name: string = "history";
     displayName: string = "History";
-    slices: Array<FormattingSettingsSlice> = [this.show, this.amountLabel, this.currency, this.compareDateColumn, this.compareCustomerColumn, this.maxEntries, this.recentMonths,
+    slices: Array<FormattingSettingsSlice> = [this.show, this.showGear, this.amountLabel, this.currency, this.compareDateColumn, this.compareCustomerColumn, this.maxEntries, this.recentMonths,
         this.barSegments, this.color1, this.color2, this.color3, this.color4, this.color5];
 }
 

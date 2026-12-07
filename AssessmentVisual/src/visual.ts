@@ -22,7 +22,7 @@ import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export"
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { DateFilter, KeyColumn, RefreshFilter, buildDateFilter, buildKeyFilter, buildRefreshFilter, hasIllegalXml } from "./refresh";
 import { isoDate, monthKey, statusText, toDate } from "./period";
-import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, shortMonth } from "./history";
+import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
 import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -98,6 +98,7 @@ interface ColumnIndex {
     user: number;
     statusDate: number;
     history: number;
+    revisions: number;
     daily: number;
     period: number;
     /** Key and info columns among the visible ones (the row label in the history panel). */
@@ -194,7 +195,7 @@ export class Visual implements IVisual {
     private readonly format: ValueFormat;
     /** History timeline: raw Historikk value and row label per row id, and the row shown. */
     private readonly historyEl: HTMLElement;
-    private historyRows = new Map<string, { label: string; value: unknown; customer: string }>();
+    private historyRows = new Map<string, { label: string; value: unknown; revisions: unknown; customer: string }>();
     /** Customer (row key without the month) whose history is shown, so it stays open when the month changes. */
     private historyCustomer: string | null = null;
     /** Period field: months in the data, the newest month (the one shown and saved), and each customer's values per month. */
@@ -212,6 +213,14 @@ export class Visual implements IVisual {
     private openQuarters = new Set<string>();
     /** Quarter just opened: the timeline scrolls to it on the next draw. */
     private scrollToQuarter: string | null = null;
+    /** "Show comment history" off (default): cleared months and earlier versions are left out. */
+    private hideRemoved = true;
+    /** "Show comment history" off (default): no earlier versions in the year list. */
+    private hideRevisions = true;
+    /** The history's settings menu (gear) is open. */
+    private historyMenuOpen = false;
+    /** The gear menu asks for a code first (once per session of the visual). */
+    private historyUnlocked = false;
     /** The year list (v1.13): every month of the year, newest first, over the whole visual. */
     private yearOpen = false;
     /** v1.25: the parts shown in Comment history and Compare dates (the checkboxes at the top). */
@@ -223,6 +232,7 @@ export class Visual implements IVisual {
     /** Tooltip for the breakdown bar (fixed, so the history panel does not clip it). */
     private readonly tipEl: HTMLElement;
     private hasHistoryField = false;
+    private hasRevisionsField = false;
     /** Month view (v1.17): the customer (row key without the month) whose months fill the table; null = all customers. */
     private drillCustomer: string | null = null;
     /** Position of the Month column in the month view (newest first), -1 otherwise. */
@@ -414,7 +424,14 @@ export class Visual implements IVisual {
                 this.renderYear();
             }
         });
+        // A click outside the gear menu closes it
         document.addEventListener("click", () => this.closeDatePicker());
+        document.addEventListener("click", e => {
+            if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
+            this.historyMenuOpen = false;
+            this.yearEl.querySelector(".at-history-menu")?.remove();
+            this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
+        });
 
         root.addEventListener("contextmenu", (e: MouseEvent) => {
             if ((e.target as HTMLElement).closest("input, select")) return;
@@ -511,10 +528,12 @@ export class Visual implements IVisual {
         const dailyLabels = idx.details.map(i => cols[i].displayName);
         const allRows = rows;
         let months: Array<number | null> = [];
+        // v1.45.3: without the month picker (Format › Toolbar, off by default) the newest month with values
+        const chosen = this.settings.toolbarCard.showPeriod.value ? this.chosenPeriod : null;
         if (idx.period >= 0) {
             months = rows.map(r => periodKey(Visual.cell(r[idx.period])));
             this.periods = Array.from(new Set(months.filter((m): m is number => m !== null))).sort((a, b) => a - b);
-            this.selectedPeriod = pickPeriod(this.periods, this.chosenPeriod);
+            this.selectedPeriod = pickPeriod(this.periods, chosen);
             rows.forEach((r, i) => {
                 const m = months[i];
                 if (m === null) return;
@@ -538,7 +557,7 @@ export class Visual implements IVisual {
                 if ((v.amount ?? 0) !== 0 || v.details.some(d => (d.value ?? 0) !== 0)) filled.add(m);
             }));
             this.filledPeriods = this.periods.filter(m => filled.has(m));
-            this.selectedPeriod = pickPeriod(this.filledPeriods.length ? this.filledPeriods : this.periods, this.chosenPeriod);
+            this.selectedPeriod = pickPeriod(this.filledPeriods.length ? this.filledPeriods : this.periods, chosen);
             rows = rows.filter((_, i) => months[i] === this.selectedPeriod);
         } else {
             this.periods = [];
@@ -547,6 +566,7 @@ export class Visual implements IVisual {
         const rank = Visual.rankColumn(cols, dataView.metadata?.objects?.table?.sortColumn, sortable, idx.amount);
         if (rank >= 0) rows = topN(rows, this.settings.tableCard.topN.value, r => Visual.amount(r[rank] as PrimitiveValue), this.settings.tableCard.topNBySize.value);
         this.hasHistoryField = idx.history >= 0;
+        this.hasRevisionsField = idx.revisions >= 0;
         this.snapshotHeader = idx.amount >= 0 ? cols[idx.amount].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
         const monthOfRows = this.selectedPeriod ?? this.statusMonth;
@@ -613,6 +633,7 @@ export class Visual implements IVisual {
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
             label: r.cells.slice(0, idx.labelCount).join(" · "),
             value: idx.history >= 0 ? rows[i][idx.history] : null,
+            revisions: idx.revisions >= 0 ? rows[i][idx.revisions] : null,
             customer: customerOf(rows[i])
         }]));
         // The open history follows the customer to the chosen month
@@ -652,7 +673,7 @@ export class Visual implements IVisual {
         if (byMonth.size === 0) return null;
         const template = byMonth.get(span.current) ?? Array.from(byMonth.values())[0];
         // A month without data keeps the customer's columns (and the customer's history), nothing else
-        const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history]);
+        const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history, idx.revisions]);
         const blank = template.map((v, i) => keep.has(i) ? v : null);
         // v1.30: up to the chosen month (no empty months after it)
         const last = span.current;
@@ -810,7 +831,7 @@ export class Visual implements IVisual {
                 return o;
             }));
         }
-        this.periodWrap.style.display = list.length ? "" : "none";
+        this.periodWrap.style.display = list.length && this.settings.toolbarCard.showPeriod.value ? "" : "none";
         this.periodEl.textContent = `${this.selectedPeriod !== null ? name(this.selectedPeriod) : ""} \u25BE`;
         for (const o of Array.from(this.periodMenu.children) as HTMLElement[]) {
             const on = o.dataset.month === String(this.selectedPeriod);
@@ -903,6 +924,7 @@ export class Visual implements IVisual {
             user: byRole("user")[0] ?? -1,
             statusDate,
             history: byRole("history")[0] ?? -1,
+            revisions: byRole("revisions")[0] ?? -1,
             daily: byRole("dailyValues")[0] ?? -1,
             period: byRole("period")[0] ?? -1,
             labelCount: keys.length + info.length
@@ -1431,8 +1453,8 @@ export class Visual implements IVisual {
             return;
         }
         const h = this.settings.historyCard;
-        // v1.45: no Revisions field: the timeline and the year list show the saved comments only
-        const allRevisions = new Map<number, Revision[]>();
+        // v1.45.3: earlier versions only with the Revisions field and the gear turned on (Format › History)
+        const allRevisions = this.gearEnabled() ? parseRevisions(row.revisions) : new Map<number, Revision[]>();
         // With the Period field: always the rolling 14 months (Jan 2027: Dec 2025 - Jan 2027) with the report's
         // values (measures); one month more is read so the oldest month also gets its change
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
@@ -1449,10 +1471,10 @@ export class Visual implements IVisual {
         const entries = build(true);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (span) {
-            const yearEntries = entries;
+            const yearEntries = this.hideRemoved ? entries : build(false);
             this.yearData = { who: row.label, from: span.from, to: span.current, label,
                 entries: yearEntries.filter(e => e.month >= span.from && e.month <= span.current),
-                revisions: allRevisions };
+                revisions: this.hideRevisions ? new Map<number, Revision[]>() : allRevisions };
         }
         const byMonth = new Map<number, HistoryEntry>();
         const prevOf = (m: number) => byMonth.get(m % 100 === 1 ? m - 89 : m - 1);
@@ -1603,6 +1625,13 @@ export class Visual implements IVisual {
         return li;
     }
 
+    /** Closes the gear menu (in the year list). */
+    private closeHistoryMenu(): void {
+        this.historyMenuOpen = false;
+        this.yearEl.querySelector(".at-history-menu")?.remove();
+        this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
+    }
+
     /**
      * One month on the timeline: "Dec 2026" (Latest), "Total WIP 31.12", the amount with
      * the change from the month before, the breakdown bars for this and the previous month,
@@ -1633,6 +1662,7 @@ export class Visual implements IVisual {
                 up.addEventListener("click", ev => {
                     ev.stopPropagation();
                     this.yearOpen = true;
+                    this.closeHistoryMenu();
                     this.renderYear();
                 });
                 month.appendChild(up);
@@ -1746,6 +1776,86 @@ export class Visual implements IVisual {
         return svg;
     }
 
+    /** Gear bottom left of the year list: "Show comment history" (earlier versions and cleared comments; off by default). */
+    /**
+     * The gear (v1.17.2): after the code "mc" the comment history shows at once (no menu);
+     * a click on the gear while it shows hides it again, the next click shows it (no code again).
+     */
+    /** v1.45.3: the gear only with the Revisions field and Format › History › Comment history settings (⚙). */
+    private gearEnabled(): boolean {
+        return this.hasRevisionsField && this.settings.historyCard.showGear.value;
+    }
+
+    private historySettings(): HTMLElement {
+        const wrap = document.createElement("span");
+        wrap.className = "at-history-settings";
+        const gear = document.createElement("button");
+        gear.type = "button";
+        const shown = !this.hideRevisions;
+        gear.className = "at-history-gear" + (shown || this.historyMenuOpen ? " on" : "");
+        gear.textContent = "⚙";
+        gear.title = shown ? "Hide the comment history" : "Show the comment history";
+        gear.setAttribute("aria-label", gear.title);
+        gear.setAttribute("aria-pressed", String(shown));
+        wrap.appendChild(gear);
+        const setShown = (v: boolean) => {
+            this.hideRevisions = !v;
+            this.hideRemoved = !v;
+            this.historyMenuOpen = false;
+            this.renderHistory();
+        };
+        // Code first: a guard against clicks, not real security
+        const menu = () => {
+            const m = document.createElement("div");
+            m.className = "at-history-menu";
+            const code = document.createElement("input");
+            code.type = "password";
+            code.className = "at-history-code";
+            code.placeholder = "Code";
+            code.autocomplete = "off";
+            code.setAttribute("aria-label", "Code for the comment history");
+            const msg = document.createElement("div");
+            msg.className = "at-history-code-msg";
+            code.addEventListener("input", () => {
+                msg.textContent = "";
+                if (code.value.trim().toLowerCase() === "mc") {
+                    this.historyUnlocked = true;
+                    setShown(true);
+                }
+            });
+            code.addEventListener("keydown", ev => {
+                ev.stopPropagation();
+                if (ev.key === "Enter") msg.textContent = "Wrong code";
+            });
+            m.append(code, msg);
+            window.setTimeout(() => code.focus(), 0);
+            return m;
+        };
+        // The menu is fixed (opens upwards from the gear), so the scrolling list does not cut it off
+        const open = () => {
+            const m = menu();
+            wrap.appendChild(m);
+            const place = () => {
+                const r = gear.getBoundingClientRect();
+                m.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - m.offsetWidth - 4))}px`;
+                const above = r.top - m.offsetHeight - 4;
+                m.style.top = `${above >= 4 ? above : r.bottom + 4}px`;
+            };
+            place();
+            window.requestAnimationFrame(place);
+        };
+        if (this.historyMenuOpen && !this.historyUnlocked) open();
+        gear.addEventListener("click", () => {
+            if (shown) return setShown(false);
+            if (this.historyUnlocked) return setShown(true);
+            this.historyMenuOpen = !this.historyMenuOpen;
+            gear.classList.toggle("on", this.historyMenuOpen);
+            if (this.historyMenuOpen) open();
+            else wrap.querySelector(".at-history-menu")?.remove();
+        });
+        return wrap;
+    }
+
     private barColors(): string[] {
         const h = this.settings.historyCard;
         return [h.color1, h.color2, h.color3, h.color4].map(c => c.value?.value || "#a19f9d");
@@ -1822,8 +1932,12 @@ export class Visual implements IVisual {
             down.title = "Back to all months (Esc)";
             down.setAttribute("aria-label", down.title);
         }
-        // v1.25: the checkboxes in the top right corner (not in a month's versions); the legend is under the chart (bottom right)
-        if (focus === null) head.append(this.partToggles(this.yearShow, () => this.renderYear()));
+        // v1.25: the checkboxes in the top right corner; v1.27: the gear right of them (v1.45.3: Format › History).
+        // v1.34: not in a month's versions; the legend is under the chart (bottom right)
+        if (focus === null) {
+            head.append(this.partToggles(this.yearShow, () => this.renderYear()));
+            if (this.gearEnabled()) head.appendChild(this.historySettings());
+        }
         el.appendChild(head);
         const grid = document.createElement("div");
         // v1.22: the open versions get the columns Submitted by and Changed by

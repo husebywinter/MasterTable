@@ -19,7 +19,7 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 | `src/table.ts` | Tabellen: sortering, søk, filter, nedtrekksliste og kommentarfelt |
 | `src/api.ts` | Kall mot `saveAssessment` |
 | `src/diagnose.ts` | Tilkoblingstest (puls-knappen, passord `admin`): innstillinger, web-tilgang, nettverk, funksjon/nøkkel og funksjon → database |
-| `src/history.ts` | Leser feltet Historikk (kommentar per måned) og Daily values til tidslinjen og Compare |
+| `src/history.ts` | Leser feltene Historikk (kommentar per måned), Revisions (alle versjoner) og Daily values til tidslinjen og Compare |
 | `src/format.ts` | Visningsformat for verdier og stabile nøkkelverdier |
 | `src/settings.ts` | Format pane (Tabell og Write-back) |
 | `test/*.test.mjs` | Tester for modell og Excel-eksport (`npm test`) |
@@ -45,6 +45,7 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 | Comment (saved) | ja | `Kommentar = MAX(vw_Assessment[Comment])` |
 | User | nei | `User = USERPRINCIPALNAME()`. Lagres som `ModifiedBy`. |
 | History | nei | `[Historikk]` (se `dist/DriftOppdrag_DAX.txt`). Tidslinje under tabellen når man klikker på en rad; slås på under **Format › History**. |
+| Revisions | nei | `[Revisjoner]` (se `dist/DriftOppdrag_DAX.txt`). Tidligere versjoner og tømte kommentarer i 14-månederslisten, etter tannhjulet (koden «mc»). Tannhjulet slås på under **Format › History › Comment history settings (⚙)**. Krever `vw_DriftOppdragCommentHistory` oppdatert med `dist/DriftOppdrag_Revisjoner_SQL.txt`. |
 
 **Nøkkelformat:** verdiene sendes som tekst i samme rekkefølge som feltene i *Radnøkkel*. Tall uten tusenskille (`2026`), datoer som `YYYY-MM-DD`, blank som `(Blank)`. `vw_Assessment[RowKey]` er nøklene skilt med `|`, f.eks. `P-1001|2026`. Lag en kolonne med samme format i modellen for relasjonen:
 

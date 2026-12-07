@@ -129,6 +129,7 @@ function driftDataView() {
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
     { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
     { displayName: "Historikk", roles: { history: true }, type: { text: true } },
+    { displayName: "Revisjoner", roles: { revisions: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } },
     // [Endret]: Power BI sends date/time measures as ISO text with a Z; shown after the comment
     { displayName: "Submitted", roles: { afterComment: true }, rolesIndex: { afterComment: [0] }, type: { dateTime: true } },
@@ -150,8 +151,11 @@ function driftDataView() {
   const hist = no => location.search.includes("emptyhist") ? null : Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
     .sort((a, b) => a[0][0] - b[0][0])
     .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.sd ?? "", detailsJson(s.details, s.amount, km), s.comment ?? ""].join("␟")).join("␞") || null;
+  // DAX-like [Revisjoner]: "month␟from␟to␟user␟amount␟isRemoval␟category␟comment" joined by ␞
+  const revs = no => cachedVersions.filter(v => Number(v[0].split("|")[1]) === no && Number(v[0].split("|")[0]) <= m)
+    .map(v => [v[0].split("|")[0], v[1], v[2], v[3], v[4], v[5] ? "True" : "False", v[5] ? "" : eom(v[0].split("|")[0]), "", v[5] ? "" : detailsJson(v[7], v[4], Number(v[0].split("|")[0])), v[6]].join("\u241f")).join("\u241e") || null;
   const rows = customers
-    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), hist(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null, cached.get(m + "|" + no)?.modifiedBy ?? null,
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), hist(no), revs(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null, cached.get(m + "|" + no)?.modifiedBy ?? null,
       ...details(w[i], m + no).map(d => d.value)])
     .sort((a, b) => b[2] - a[2]);
   // ?period: Period field = Dato[ÅrMåned]; one row per customer and month (Dec 2025 - Nov 2026), Top N in the visual
@@ -186,7 +190,7 @@ function driftDataView() {
       for (const [no, name, w] of [...customers, ...extra]) {
         const wip = Math.round(w[0] * (0.75 + 0.25 * Math.sin((pm % 100 + no) / 2)) / 1000) * 1000;
         const s = cached.get(pm + "|" + no);
-        rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), hist(no), "ola@firma.no",
+        rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), hist(no), revs(no), "ola@firma.no",
           s ? "2026-12-01T09:01:00.000Z" : null, s?.modifiedBy ?? null, ...details(wip, pm + no).map(d => d.value), pm, ...(DAILY ? [daily(wip, pm, no)] : [])]);
       }
     }
@@ -196,8 +200,9 @@ function driftDataView() {
       valueGroups: { name1: "All", name2: "Selected", ...(location.search.includes("selfirst") ? { position1: "2", position2: "1" } : {}) },
       table: { title: "WIP – topp 10 kunder", showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
-      toolbar: { ...toolbarObject() },
-      history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[CmpKunde]" } : {}) } } },
+      toolbar: { ...toolbarObject(), ...(location.search.includes("picker") ? { showPeriod: true } : {}) },
+      // ?gear: Format › History › Comment history settings (⚙); ?picker: Format › Toolbar › Month picker
+      history: { show: !location.search.includes("nohist"), showGear: location.search.includes("gear"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[CmpKunde]" } : {}) } } },
     table: { columns: cols, rows } }];
 }
 
