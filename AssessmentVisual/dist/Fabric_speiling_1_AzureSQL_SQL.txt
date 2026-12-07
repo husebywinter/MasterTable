@@ -1,5 +1,5 @@
 -- ============================================================
--- Speiling til Fabric – historikk som kan speiles
+-- Speiling til Fabric, del 1 av 2: Azure SQL
 --
 -- Fabric kan ikke speile historikktabellene til temporal tables
 -- (dbo.DriftOppdragCommentHistory og dbo.AssessmentHistory).
@@ -10,16 +10,11 @@
 -- Eksisterende historikk kopieres én gang. Ingen data endres.
 -- Trygt å kjøre flere ganger.
 --
--- DEL 1 kjøres i Azure SQL, DEL 2 i Fabric.
+-- Azure-portalen › SQL-databasen › Query editor. Lukk Power BI Desktop først.
+-- Lim inn hele filen og trykk Run (ingen tekst markert).
+-- Til slutt skal "mangler" være 0 på begge.
+-- Deretter: Fabric_speiling_2_Fabric_SQL.txt.
 -- ============================================================
-
-
--- ════════════════════════════════════════════════════════════
--- DEL 1: Azure-portalen › SQL-databasen › Query editor
--- Lukk Power BI Desktop først. Lim inn hele DEL 1 og trykk Run
--- (ingen tekst markert). Til slutt skal "mangler" være 0 på begge.
--- ════════════════════════════════════════════════════════════
-
 IF OBJECT_ID('dbo.DriftOppdragCommentVersion') IS NULL
 CREATE TABLE dbo.DriftOppdragCommentVersion (
     VersionId   BIGINT IDENTITY CONSTRAINT PK_DriftOppdragCommentVersion PRIMARY KEY,
@@ -130,66 +125,3 @@ SELECT N''AssessmentHistory'',
         WHERE NOT EXISTS (SELECT 1 FROM dbo.AssessmentVersion v
                           WHERE v.Context = h.Context AND v.Key1 = h.Key1 AND v.Key2 = h.Key2 AND v.Key3 = h.Key3
                             AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo));');
-
-
--- ════════════════════════════════════════════════════════════
--- DEL 2: Fabric › den speilede databasen › SQL analytics endpoint › New SQL query
--- Først: trykk ⟳ i speilingen (eller "Manage replication") og sjekk at
--- DriftOppdragCommentVersion og AssessmentVersion er med.
--- Viewene i Azure SQL blir ikke speilet; disse lager dem på nytt i Fabric,
--- med samme navn og kolonner. Marker én blokk om gangen og trykk Run.
--- ════════════════════════════════════════════════════════════
-
-CREATE OR ALTER VIEW dbo.vw_DriftOppdragComment AS
-SELECT c.Report, c.MonthKey, c.CustomerNo,
-       CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
-       c.Category, k.SortOrder AS CategorySort, c.Comment,
-       c.Amount AS AmountAtComment, c.SnapshotDate, c.Details AS DetailsAtComment,
-       c.ModifiedBy, CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ModifiedAt
-FROM dbo.DriftOppdragComment c
-LEFT JOIN dbo.DriftOppdragCategory k ON k.Code = c.Category;
-
-CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
-SELECT c.Report, c.MonthKey, c.CustomerNo,
-       CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
-       c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate, c.Details AS DetailsAtComment,
-       c.ModifiedBy, c.BatchId,
-       CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
-       CASE WHEN c.ValidTo >= '9999-12-31' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo,
-       CAST(CASE WHEN c.ValidFrom = c.ValidTo THEN 1 ELSE 0 END AS BIT) AS IsRemoval
-FROM (
-    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.DriftOppdragComment
-    UNION ALL
-    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.DriftOppdragCommentVersion
-) c;
-
-CREATE OR ALTER VIEW dbo.vw_Assessment AS
-SELECT a.Context, a.Key1, a.Key2, a.Key3,
-       CONCAT_WS(N'|', a.Key1, NULLIF(a.Key2, N''), NULLIF(a.Key3, N'')) AS RowKey,
-       a.Category, c.SortOrder AS CategorySort, a.Comment,
-       a.ModifiedBy, CAST(a.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ModifiedAt
-FROM dbo.Assessment a
-LEFT JOIN dbo.AssessmentCategory c ON c.Code = a.Category;
-
--- Som FOR SYSTEM_TIME ALL i Azure SQL: versjoner med null varighet tas ikke med
-CREATE OR ALTER VIEW dbo.vw_AssessmentHistory AS
-SELECT a.Context, a.Key1, a.Key2, a.Key3,
-       CONCAT_WS(N'|', a.Key1, NULLIF(a.Key2, N''), NULLIF(a.Key3, N'')) AS RowKey,
-       a.Category, a.Comment, a.ModifiedBy, a.BatchId,
-       CAST(a.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
-       CASE WHEN a.ValidTo >= '9999-12-31' THEN a.ValidTo ELSE CAST(a.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo
-FROM (
-    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.Assessment
-    UNION ALL
-    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.AssessmentVersion
-    WHERE ValidFrom < ValidTo
-) a;
-
--- Sjekk i Fabric: samme antall rader som i Azure SQL
-SELECT N'vw_DriftOppdragCommentHistory' AS viewnavn, COUNT(*) AS rader FROM dbo.vw_DriftOppdragCommentHistory
-UNION ALL
-SELECT N'vw_AssessmentHistory', COUNT(*) FROM dbo.vw_AssessmentHistory;
