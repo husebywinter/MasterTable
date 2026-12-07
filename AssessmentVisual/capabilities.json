@@ -19,16 +19,22 @@
             "description": "Month (YYYYMM, e.g. 202611, or a date). Adds Year and Month at the top: the table shows the chosen month, the history every month from December the year before."
         },
         {
-            "name": "values",
+            "name": "valueGroup1",
             "kind": "Measure",
-            "displayName": "Values",
-            "description": "Optional. Measures shown as read-only columns."
+            "displayName": "Value group 1 (snapshot)",
+            "description": "Optional. The measures of value group 1, in the order shown. These values are saved with the comment: the first is the amount, the rest the details (history and Compare). Name, position and the number of groups: Format › Value groups."
         },
         {
-            "name": "detailValues",
+            "name": "valueGroup2",
             "kind": "Measure",
-            "displayName": "Detail values",
-            "description": "Optional. Measures shown after Values only when the details button (top right) is on, e.g. the parts of Total WIP."
+            "displayName": "Value group 2",
+            "description": "Optional. The measures of value group 2, in the order shown. Name, position and the number of groups: Format › Value groups. Shown only; not saved."
+        },
+        {
+            "name": "valueGroup3",
+            "kind": "Measure",
+            "displayName": "Value group 3",
+            "description": "Optional. The measures of value group 3, in the order shown. Name, position and the number of groups: Format › Value groups. Shown only; not saved."
         },
         {
             "name": "category",
@@ -49,34 +55,16 @@
             "description": "Optional. Read-only columns shown after the comment, e.g. Submitted and Author."
         },
         {
-            "name": "snapshot",
-            "kind": "Measure",
-            "displayName": "Snapshot amount",
-            "description": "Optional. The amount saved with the comment (what the user saw when saving), e.g. [WIP]. Used with /api/driftoppdrag/save."
-        },
-        {
             "name": "statusDate",
             "kind": "Measure",
             "displayName": "Status date",
             "description": "Optional. The date the report shows, e.g. [MaxDate]. Comments are saved on the month (YYYYMM) of this date, so Row key only needs the customer."
         },
         {
-            "name": "previousComment",
-            "kind": "Measure",
-            "displayName": "Previous comment",
-            "description": "Optional. Latest earlier comment, shown in grey in empty fields. May start with the month: \"202610|text\"."
-        },
-        {
             "name": "history",
             "kind": "Measure",
             "displayName": "History",
             "description": "Optional. The customer's comments per month, from the [Historikk] measure (see DriftOppdrag_DAX.txt). Shown as a timeline when a row is clicked (Format › History)."
-        },
-        {
-            "name": "revisions",
-            "kind": "Measure",
-            "displayName": "Revisions",
-            "description": "Optional. Every version of the customer's comments, from the [Revisjoner] measure (see DriftOppdrag_DAX.txt). Click a month in the history to see them."
         },
         {
             "name": "dailyValues",
@@ -101,9 +89,6 @@
                     "details": {
                         "max": 5
                     },
-                    "values": {
-                        "max": 10
-                    },
                     "category": {
                         "max": 1
                     },
@@ -113,23 +98,11 @@
                     "user": {
                         "max": 1
                     },
-                    "snapshot": {
-                        "max": 1
-                    },
                     "statusDate": {
-                        "max": 1
-                    },
-                    "previousComment": {
                         "max": 1
                     },
                     "history": {
                         "max": 1
-                    },
-                    "revisions": {
-                        "max": 1
-                    },
-                    "detailValues": {
-                        "max": 10
                     },
                     "afterComment": {
                         "max": 5
@@ -139,6 +112,15 @@
                     },
                     "dailyValues": {
                         "max": 1
+                    },
+                    "valueGroup1": {
+                        "max": 10
+                    },
+                    "valueGroup2": {
+                        "max": 10
+                    },
+                    "valueGroup3": {
+                        "max": 10
                     }
                 }
             ],
@@ -162,12 +144,17 @@
                         },
                         {
                             "for": {
-                                "in": "values"
+                                "in": "valueGroup1"
                             }
                         },
                         {
                             "for": {
-                                "in": "detailValues"
+                                "in": "valueGroup2"
+                            }
+                        },
+                        {
+                            "for": {
+                                "in": "valueGroup3"
                             }
                         },
                         {
@@ -187,27 +174,12 @@
                         },
                         {
                             "for": {
-                                "in": "snapshot"
-                            }
-                        },
-                        {
-                            "for": {
                                 "in": "statusDate"
                             }
                         },
                         {
                             "for": {
-                                "in": "previousComment"
-                            }
-                        },
-                        {
-                            "for": {
                                 "in": "history"
-                            }
-                        },
-                        {
-                            "for": {
-                                "in": "revisions"
                             }
                         },
                         {
@@ -342,6 +314,97 @@
                 "topNBySize": {
                     "type": {
                         "bool": true
+                    }
+                }
+            }
+        },
+        "valueGroups": {
+            "properties": {
+                "count": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "1",
+                                "displayName": "1"
+                            },
+                            {
+                                "value": "2",
+                                "displayName": "2"
+                            },
+                            {
+                                "value": "3",
+                                "displayName": "3"
+                            }
+                        ]
+                    }
+                },
+                "name1": {
+                    "type": {
+                        "text": true
+                    }
+                },
+                "position1": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "1",
+                                "displayName": "1"
+                            },
+                            {
+                                "value": "2",
+                                "displayName": "2"
+                            },
+                            {
+                                "value": "3",
+                                "displayName": "3"
+                            }
+                        ]
+                    }
+                },
+                "name2": {
+                    "type": {
+                        "text": true
+                    }
+                },
+                "position2": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "1",
+                                "displayName": "1"
+                            },
+                            {
+                                "value": "2",
+                                "displayName": "2"
+                            },
+                            {
+                                "value": "3",
+                                "displayName": "3"
+                            }
+                        ]
+                    }
+                },
+                "name3": {
+                    "type": {
+                        "text": true
+                    }
+                },
+                "position3": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "1",
+                                "displayName": "1"
+                            },
+                            {
+                                "value": "2",
+                                "displayName": "2"
+                            },
+                            {
+                                "value": "3",
+                                "displayName": "3"
+                            }
+                        ]
                     }
                 }
             }

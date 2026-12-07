@@ -19,7 +19,7 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 | `src/table.ts` | Tabellen: sortering, søk, filter, nedtrekksliste og kommentarfelt |
 | `src/api.ts` | Kall mot `saveAssessment` |
 | `src/diagnose.ts` | Tilkoblingstest (puls-knappen, passord `admin`): innstillinger, web-tilgang, nettverk, funksjon/nøkkel og funksjon → database |
-| `src/history.ts` | Leser feltene Historikk (kommentar per måned) og Revisions (alle versjoner) til tidslinjen |
+| `src/history.ts` | Leser feltet Historikk (kommentar per måned) og Daily values til tidslinjen og Compare |
 | `src/format.ts` | Visningsformat for verdier og stabile nøkkelverdier |
 | `src/settings.ts` | Format pane (Tabell og Write-back) |
 | `test/*.test.mjs` | Tester for modell og Excel-eksport (`npm test`) |
@@ -40,12 +40,11 @@ Visual ──POST /api/assessment/save──▶ AzureFunction/saveAssessment.js 
 |---|---|---|
 | Row key | ja (1–3 felt) | `Prosjekt[Nummer]`, `Kalender[År]`. Lagres som `Key1`–`Key3`. Vises som kolonner. |
 | Info columns | nei (maks 5) | `Prosjekt[Navn]`. Vises, men er ikke del av nøkkelen. |
-| Values | nei (maks 10) | Timepris, endring i % osv. Vises skrivebeskyttet med målets formatstreng. |
-| Category (saved) | ja | `Kategori = MAX(vw_Assessment[Category])` |
+| Value group 1–3 | nei (maks 10 hver) | Timepris, endring i % osv. Vises skrivebeskyttet med målets formatstreng. Knappene øverst til høyre bytter gruppe; navn, rekkefølge og antall under **Format › Value groups**. Bare **Value group 1 (snapshot)** lagres: første mål som beløpet (`Amount`), resten som detaljer (`Details`). |
+| Category (saved) | med **Format › Table › Show category** (av som standard fra v1.45) | `Kategori = MAX(vw_Assessment[Category])` |
 | Comment (saved) | ja | `Kommentar = MAX(vw_Assessment[Comment])` |
 | User | nei | `User = USERPRINCIPALNAME()`. Lagres som `ModifiedBy`. |
 | History | nei | `[Historikk]` (se `dist/DriftOppdrag_DAX.txt`). Tidslinje under tabellen når man klikker på en rad; slås på under **Format › History**. |
-| Revisions | nei | `[Revisjoner]` (se `dist/DriftOppdrag_DAX.txt`). Alle versjoner av en måneds kommentar, vist når man klikker på måneden i historikken. Krever `vw_DriftOppdragCommentHistory` oppdatert med `dist/DriftOppdrag_Revisjoner_SQL.txt`. |
 
 **Nøkkelformat:** verdiene sendes som tekst i samme rekkefølge som feltene i *Radnøkkel*. Tall uten tusenskille (`2026`), datoer som `YYYY-MM-DD`, blank som `(Blank)`. `vw_Assessment[RowKey]` er nøklene skilt med `|`, f.eks. `P-1001|2026`. Lag en kolonne med samme format i modellen for relasjonen:
 

@@ -21,8 +21,8 @@ import { Conflict, NetworkError, saveAssessments, validateEndpoint } from "./api
 import { RawValue, buildWorkbook, workbookBase64, workbookBlob } from "./export";
 import { DiagResult, WebAccessStatus, diagnose } from "./diagnose";
 import { DateFilter, KeyColumn, RefreshFilter, buildDateFilter, buildKeyFilter, buildRefreshFilter, hasIllegalXml } from "./refresh";
-import { isoDate, monthKey, parsePrevious, statusText, toDate } from "./period";
-import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, parseRevisions, shortMonth } from "./history";
+import { isoDate, monthKey, statusText, toDate } from "./period";
+import { HistoryEntry, MonthValue, Revision, buildTimeline, parseDaily, fillReportDates, groupOlder, parseHistory, shortMonth } from "./history";
 import { addMonths, periodKey, pickPeriod, topN, yearWindow } from "./periods";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -86,17 +86,18 @@ interface TipCompare {
 interface ColumnIndex {
     keys: number[];
     shown: number[];
-    /** Detail values and After comment columns (positions in cols). */
-    detailValues: number[];
+    /** v1.45: the value columns shown (the open value group) and After comment columns (positions in cols). */
+    values: number[];
     afterComment: number[];
+    /** The amount saved with the comment: the first measure of Value group 1 (snapshot); -1 when none. */
+    amount: number;
+    /** The other measures of Value group 1, saved with the comment and used in the history and Compare. */
+    details: number[];
     category: number;
     comment: number;
     user: number;
-    snapshot: number;
     statusDate: number;
-    previous: number;
     history: number;
-    revisions: number;
     daily: number;
     period: number;
     /** Key and info columns among the visible ones (the row label in the history panel). */
@@ -117,8 +118,10 @@ export class Visual implements IVisual {
     private readonly periodWrap: HTMLSpanElement;
     private readonly viewEl: HTMLElement;
     private chosenPeriod: number | null = null;
-    private valueView: "selected" | "all" = "all";
-    /** v1.29: the Comment history button (Compare and Comment history under the table); off at the start. */
+    /** v1.45: the value group shown (1-3; the first by position at the start) and the groups offered, in button order. */
+    private activeGroup: number | null = null;
+    private groupList: Array<{ group: number; name: string }> = [];
+    /** v1.45: ▴ at the bottom shows Compare and Comment history under the table; off at the start. */
     private showPanels = false;
     /** v1.33: the button's state before ▾ on a customer turned it off; ▴ brings it back. */
     private panelsBeforeDrill = false;
@@ -126,7 +129,7 @@ export class Visual implements IVisual {
     /** v1.29: the months with values (the month picker leaves out e.g. Dec 26 before it has numbers). */
     private filledPeriods: number[] = [];
     /** Role of each visible column, for hiding key and detail columns without reloading the data. */
-    private columnRoles: Array<"key" | "info" | "detail" | "after" | "month" | "date" | "other"> = [];
+    private columnRoles: Array<"key" | "info" | "after" | "month" | "date" | "other"> = [];
     private readonly statusEl: HTMLElement;
     private readonly messageEl: HTMLElement;
     private readonly diagEl: HTMLElement;
@@ -184,12 +187,14 @@ export class Visual implements IVisual {
     private readonly badgeEl: HTMLElement;
     /** Value columns (id = queryName) and their position among the visible columns, for "Sorter etter". */
     private valueColumns: Array<{ id: string; header: string; col: number }> = [];
+    /** v1.45: every measure of the groups offered (id = queryName), for the Sort by list in the format pane. */
+    private sortableColumns: Array<{ id: string; header: string }> = [];
     /** A refresh filter saved by v1.2 or older contains a control character; replaced once per session. */
     private filterChecked = false;
     private readonly format: ValueFormat;
     /** History timeline: raw Historikk value and row label per row id, and the row shown. */
     private readonly historyEl: HTMLElement;
-    private historyRows = new Map<string, { label: string; value: unknown; revisions: unknown; customer: string }>();
+    private historyRows = new Map<string, { label: string; value: unknown; customer: string }>();
     /** Customer (row key without the month) whose history is shown, so it stays open when the month changes. */
     private historyCustomer: string | null = null;
     /** Period field: months in the data, the newest month (the one shown and saved), and each customer's values per month. */
@@ -207,14 +212,6 @@ export class Visual implements IVisual {
     private openQuarters = new Set<string>();
     /** Quarter just opened: the timeline scrolls to it on the next draw. */
     private scrollToQuarter: string | null = null;
-    /** "Show comment history" off (default): cleared months and earlier versions are left out. */
-    private hideRemoved = true;
-    /** "Show comment history" off (default): no earlier versions in the year list. */
-    private hideRevisions = true;
-    /** The history's settings menu (gear) is open. */
-    private historyMenuOpen = false;
-    /** The gear menu asks for a code first (once per session of the visual). */
-    private historyUnlocked = false;
     /** The year list (v1.13): every month of the year, newest first, over the whole visual. */
     private yearOpen = false;
     /** v1.25: the parts shown in Comment history and Compare dates (the checkboxes at the top). */
@@ -226,7 +223,6 @@ export class Visual implements IVisual {
     /** Tooltip for the breakdown bar (fixed, so the history panel does not clip it). */
     private readonly tipEl: HTMLElement;
     private hasHistoryField = false;
-    private hasRevisionsField = false;
     /** Month view (v1.17): the customer (row key without the month) whose months fill the table; null = all customers. */
     private drillCustomer: string | null = null;
     /** Position of the Month column in the month view (newest first), -1 otherwise. */
@@ -265,21 +261,7 @@ export class Visual implements IVisual {
         this.viewEl = document.createElement("div");
         this.viewEl.className = "at-seg";
         this.viewEl.setAttribute("role", "group");
-        this.viewEl.setAttribute("aria-label", "Numbers shown");
-        // v1.29: All first (the default), then Selected
-        for (const [v, text, tip] of [["all", "All", "Every number"], ["selected", "Selected", "Gross WIP, 61-90, 91+, Net On Account and Total WIP"]] as const) {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.dataset.view = v;
-            b.textContent = text;
-            b.title = tip;
-            b.addEventListener("click", () => {
-                if (this.valueView === v) return;
-                this.valueView = v;
-                this.render();
-            });
-            this.viewEl.appendChild(b);
-        }
+        this.viewEl.setAttribute("aria-label", "Value group shown");
         this.periodWrap = document.createElement("span");
         this.periodWrap.className = "at-period-wrap";
         this.periodEl = document.createElement("button");
@@ -304,15 +286,17 @@ export class Visual implements IVisual {
                 this.periodEl.focus();
             }
         });
-        // v1.29: "Comment history" shows Compare and Comment history under the table (for the clicked customer, else the first row)
+        // v1.45: ▴ at the bottom shows Compare and Comment history under the table (for the clicked customer, else the first row)
         this.panelsEl = document.createElement("button");
         this.panelsEl.type = "button";
-        this.panelsEl.className = "at-toggle";
-        this.panelsEl.textContent = "Comment history";
-        this.panelsEl.title = "Show Compare and Comment history under the table";
+        this.panelsEl.className = "at-pull";
+        // v1.45: shown only while the panels are away; ✕ on Comment history puts them away again
+        this.panelsEl.textContent = "▴";
+        this.panelsEl.title = "Show Compare and Comment history";
+        this.panelsEl.setAttribute("aria-label", this.panelsEl.title);
         this.panelsEl.addEventListener("click", () => {
-            this.showPanels = !this.showPanels;
-            if (this.showPanels && this.historyId === null && this.historyEnabled()) {
+            this.showPanels = true;
+            if (this.historyId === null && this.historyEnabled()) {
                 const first = this.table.visibleRows()[0];
                 if (first) {
                     this.historyId = first.id;
@@ -320,14 +304,9 @@ export class Visual implements IVisual {
                     this.table.setSelected(first.id);
                 }
             }
-            if (!this.showPanels) {
-                this.yearOpen = false;
-                this.compareListOpen = false;
-            }
-            this.applyTopControls();
             this.renderHistory();
         });
-        right.append(this.viewEl, this.panelsEl, this.periodWrap);
+        right.append(this.viewEl, this.periodWrap);
         header.appendChild(top);
 
         const toolbar = document.createElement("div");
@@ -404,7 +383,7 @@ export class Visual implements IVisual {
         this.historyEl.className = "at-history";
         this.historyEl.style.display = "none";
         historyWrap.append(this.compareEl, this.historyEl);
-        root.appendChild(historyWrap);
+        root.append(this.panelsEl, historyWrap);
         this.yearEl = document.createElement("div");
         this.yearEl.className = "at-year";
         this.yearEl.style.display = "none";
@@ -435,14 +414,7 @@ export class Visual implements IVisual {
                 this.renderYear();
             }
         });
-        // A click outside the gear menu closes it
         document.addEventListener("click", () => this.closeDatePicker());
-        document.addEventListener("click", e => {
-            if (!this.historyMenuOpen || (e.target as HTMLElement).closest?.(".at-history-settings")) return;
-            this.historyMenuOpen = false;
-            this.yearEl.querySelector(".at-history-menu")?.remove();
-            this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
-        });
 
         root.addEventListener("contextmenu", (e: MouseEvent) => {
             if ((e.target as HTMLElement).closest("input, select")) return;
@@ -512,27 +484,31 @@ export class Visual implements IVisual {
             return;
         }
 
-        const idx = Visual.indexColumns(cols);
-        Visual.orderValues(idx, cols);
+        // v1.45: the value groups with measures, in button order; the open one stays while it is offered
+        this.groupList = this.settings.valueGroupsCard.groups().filter(g => cols.some(c => c.roles?.[`valueGroup${g.group}`]));
+        if (!this.groupList.some(g => g.group === this.activeGroup)) this.activeGroup = this.groupList[0]?.group ?? null;
+        const idx = Visual.indexColumns(cols, this.activeGroup);
         this.keyColumns = idx.keys.map(i => cols[i]);
         this.columns = idx.shown.map(i => ({ header: cols[i].displayName, numeric: Visual.isNumeric(cols[i]) }));
         this.columnRoles = idx.shown.map((i, n) => idx.keys.includes(i) ? "key" : n < idx.labelCount ? "info"
-            : idx.detailValues.includes(i) ? "detail" : idx.afterComment.includes(i) ? "after" : "other");
-        this.formats = idx.shown.map(i => (cols[i].roles?.values || cols[i].roles?.detailValues || cols[i].roles?.afterComment ? cols[i].format : undefined));
+            : idx.afterComment.includes(i) ? "after" : "other");
+        this.formats = idx.shown.map(i => (idx.values.includes(i) || cols[i].roles?.afterComment ? cols[i].format : undefined));
         this.valueColumns = idx.shown
-            .map((i, col) => ({ c: cols[i], col }))
-            .filter(x => x.c.roles?.values)
+            .map((i, col) => ({ i, c: cols[i], col }))
+            .filter(x => idx.values.includes(x.i))
             .map(x => ({ id: x.c.queryName ?? x.c.displayName, header: x.c.displayName, col: x.col }));
+        const sortable = Visual.offeredValues(cols, this.groupList.map(g => g.group));
+        this.sortableColumns = sortable.map(i => ({ id: cols[i].queryName ?? cols[i].displayName, header: cols[i].displayName }));
         let rows = dataView.table.rows;
         const customerOf = (row: powerbi.DataViewTableRow) => rowId(idx.keys.map(i => keyText(row[i] as PrimitiveValue)));
-        const detailsOf = (row: powerbi.DataViewTableRow) => idx.detailValues.length
-            ? idx.detailValues.map(i => ({ label: cols[i].displayName, value: Visual.amount(row[i] as PrimitiveValue) }))
+        const detailsOf = (row: powerbi.DataViewTableRow) => idx.details.length
+            ? idx.details.map(i => ({ label: cols[i].displayName, value: Visual.amount(row[i] as PrimitiveValue) }))
             : undefined;
         // Period field: every customer x month comes in; the table shows the newest month
         this.monthly = new Map();
         this.daily = new Map();
         this.hasDailyField = idx.daily >= 0;
-        const dailyLabels = idx.detailValues.map(i => cols[i].displayName);
+        const dailyLabels = idx.details.map(i => cols[i].displayName);
         const allRows = rows;
         let months: Array<number | null> = [];
         if (idx.period >= 0) {
@@ -545,7 +521,7 @@ export class Visual implements IVisual {
                 const k = customerOf(r);
                 const map = this.monthly.get(k) ?? new Map<number, MonthValue>();
                 map.set(m, {
-                    amount: idx.snapshot >= 0 ? Visual.amount(r[idx.snapshot] as PrimitiveValue) : null,
+                    amount: idx.amount >= 0 ? Visual.amount(r[idx.amount] as PrimitiveValue) : null,
                     details: detailsOf(r) ?? [],
                     date: idx.statusDate >= 0 ? toDate(r[idx.statusDate]) : null
                 });
@@ -568,11 +544,10 @@ export class Visual implements IVisual {
             this.periods = [];
             this.selectedPeriod = null;
         }
-        const rank = Visual.rankColumn(cols, dataView.metadata?.objects?.table?.sortColumn);
+        const rank = Visual.rankColumn(cols, dataView.metadata?.objects?.table?.sortColumn, sortable, idx.amount);
         if (rank >= 0) rows = topN(rows, this.settings.tableCard.topN.value, r => Visual.amount(r[rank] as PrimitiveValue), this.settings.tableCard.topNBySize.value);
         this.hasHistoryField = idx.history >= 0;
-        this.hasRevisionsField = idx.revisions >= 0;
-        this.snapshotHeader = idx.snapshot >= 0 ? cols[idx.snapshot].displayName : "";
+        this.snapshotHeader = idx.amount >= 0 ? cols[idx.amount].displayName : "";
         this.readStatusDate(rows, idx.statusDate);
         const monthOfRows = this.selectedPeriod ?? this.statusMonth;
         let rowMonths: Array<number | null> = rows.map(() => monthOfRows);
@@ -630,16 +605,14 @@ export class Visual implements IVisual {
                 keys, cells, sort, raw,
                 category: idx.category >= 0 ? Visual.text(row[idx.category]) : null,
                 comment: Visual.text(row[idx.comment]),
-                amount: idx.snapshot >= 0 ? Visual.amount(row[idx.snapshot] as PrimitiveValue) : undefined,
+                amount: idx.amount >= 0 ? Visual.amount(row[idx.amount] as PrimitiveValue) : undefined,
                 snapshotDate: date,
-                details: detailsOf(row),
-                previous: idx.previous >= 0 ? parsePrevious(row[idx.previous]) : null
+                details: detailsOf(row)
             };
         });
         this.historyRows = new Map(source.map((r, i) => [rowId(r.keys), {
             label: r.cells.slice(0, idx.labelCount).join(" · "),
             value: idx.history >= 0 ? rows[i][idx.history] : null,
-            revisions: idx.revisions >= 0 ? rows[i][idx.revisions] : null,
             customer: customerOf(rows[i])
         }]));
         // The open history follows the customer to the chosen month
@@ -679,7 +652,7 @@ export class Visual implements IVisual {
         if (byMonth.size === 0) return null;
         const template = byMonth.get(span.current) ?? Array.from(byMonth.values())[0];
         // A month without data keeps the customer's columns (and the customer's history), nothing else
-        const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history, idx.revisions]);
+        const keep = new Set([...idx.shown.slice(0, idx.labelCount), ...idx.keys, idx.history]);
         const blank = template.map((v, i) => keep.has(i) ? v : null);
         // v1.30: up to the chosen month (no empty months after it)
         const last = span.current;
@@ -692,7 +665,7 @@ export class Visual implements IVisual {
     private toggleDrill(id: string): void {
         const customer = this.historyRows.get(id)?.customer ?? null;
         this.drillCustomer = this.drillCustomer === null ? customer : null;
-        // v1.32: expanding a customer turns the Comment history button off
+        // v1.32: expanding a customer puts Compare and Comment history away (▴ at the bottom)
         if (this.drillCustomer !== null) {
             this.panelsBeforeDrill = this.showPanels;
             this.showPanels = false;
@@ -719,7 +692,7 @@ export class Visual implements IVisual {
     private fillSortItems(dataView: DataView | undefined): void {
         const slice = this.settings.tableCard.sortColumn;
         const none = slice.items[0];
-        const items = [none, ...this.valueColumns.map(v => ({ value: v.id, displayName: v.header }))];
+        const items = [none, ...this.sortableColumns.map(v => ({ value: v.id, displayName: v.header }))];
         slice.items = items;
         const saved = dataView?.metadata?.objects?.table?.sortColumn;
         slice.value = items.find(i => i.value === saved) ?? none;
@@ -766,32 +739,17 @@ export class Visual implements IVisual {
         if (this.statusEl.textContent?.endsWith(Visual.STALE_NOTE)) this.setStatus(this.savedStatus);
     }
 
-    /** Hidden key columns, Detail values and After comment columns. */
+    /** Hidden key columns and After comment columns. */
     private applyColumnFlags(): void {
         const showKeys = this.settings?.tableCard.showKeyColumns.value ?? true;
         this.columns.forEach((c, i) => {
             const role = this.columnRoles[i];
-            c.hidden = (role === "key" && !showKeys) || (role === "detail" && this.valueView === "selected" && Visual.isYoungBucket(c.header));
-            c.detail = role === "detail";
+            c.hidden = role === "key" && !showKeys;
+            c.detail = false;
             c.after = role === "after";
             c.label = role === "key" || role === "info";
             c.month = role === "month";
         });
-    }
-
-    /** v1.23: the numbers in the order the age buckets, Gross WIP (v1.24.1), other Detail values, Net On Account, Total WIP. */
-    private static orderValues(idx: ColumnIndex, cols: DataViewMetadataColumn[]): void {
-        const from = idx.labelCount, to = idx.shown.length - idx.afterComment.length;
-        const rank = (i: number) => {
-            const name = cols[i].displayName;
-            if (cols[i].roles?.values) return 4;
-            if (Visual.isBucket(name)) return 0;
-            if (/gross|brutto/i.test(name)) return 1;
-            if (Visual.isNet(name)) return 3;
-            return 2;
-        };
-        const part = idx.shown.slice(from, to).map((i, n) => ({ i, n })).sort((a, b) => rank(a.i) - rank(b.i) || a.n - b.n).map(x => x.i);
-        idx.shown.splice(from, part.length, ...part);
     }
 
     /** v1.34: where a value goes in the tables: age buckets, Gross WIP, other values, Net On Account. */
@@ -805,12 +763,6 @@ export class Visual implements IVisual {
     /** An age bucket by its name ("0-30 Days", "91+"). */
     private static isBucket(label: string): boolean {
         return /\d+\s*(-|–|\+)/.test(label);
-    }
-
-    /** The buckets Selected leaves out: up to 60 days ("0-30", "31-60"). */
-    private static isYoungBucket(label: string): boolean {
-        const m = /(\d+)\s*[-–]\s*(\d+)/.exec(label);
-        return !!m && Number(m[2]) <= 60;
     }
 
     /** v1.35: opens the month list under the button (the chosen month in view), or closes it. */
@@ -868,55 +820,98 @@ export class Visual implements IVisual {
         this.periodEl.disabled = this.drillCustomer !== null;
         if (this.periodEl.disabled) this.togglePeriodMenu(false);
         this.periodEl.title = this.drillCustomer !== null ? "Close the customer's months (▴) to change the month" : "Month shown";
-        this.panelsEl.style.display = this.historyEnabled() ? "" : "none";
-        this.panelsEl.classList.toggle("on", this.showPanels);
-        this.panelsEl.setAttribute("aria-pressed", String(this.showPanels));
-        const young = this.columns.some((c, i) => this.columnRoles[i] === "detail" && Visual.isYoungBucket(c.header));
-        this.viewEl.style.display = young ? "" : "none";
-        this.viewEl.querySelectorAll("button").forEach(b => {
-            const on = b.dataset.view === this.valueView;
+        this.applyPull();
+        this.applyGroupButtons();
+    }
+
+    /** v1.45: ▴ at the bottom while Compare and Comment history are away (not in a customer's months). */
+    private applyPull(): void {
+        const open = this.showPanels && this.historyId !== null;
+        this.panelsEl.style.display = !open && this.historyEnabled() && this.drillCustomer === null && !!this.model && !this.model.isEmpty ? "" : "none";
+    }
+
+    /** v1.45: a button per value group offered, in position order; none with one group. */
+    private applyGroupButtons(): void {
+        const key = this.groupList.map(g => `${g.group}:${g.name}`).join("|");
+        if (this.viewEl.dataset.groups !== key) {
+            this.viewEl.dataset.groups = key;
+            this.viewEl.replaceChildren(...this.groupList.map(g => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.dataset.group = String(g.group);
+                b.textContent = g.name;
+                b.addEventListener("click", () => {
+                    if (this.activeGroup === g.group) return;
+                    this.activeGroup = g.group;
+                    this.loadData(this.lastDataView);
+                    this.render();
+                });
+                return b;
+            }));
+        }
+        this.viewEl.style.display = this.groupList.length > 1 ? "" : "none";
+        this.viewEl.querySelectorAll<HTMLButtonElement>("button").forEach(b => {
+            const on = b.dataset.group === String(this.activeGroup);
             b.classList.toggle("on", on);
             b.setAttribute("aria-pressed", String(on));
         });
     }
 
     /** Column positions by role, in the order of the fields in the wells. */
-    private static indexColumns(cols: DataViewMetadataColumn[]): ColumnIndex {
-        const byRole = (role: string) => cols
+    private static byRole(cols: DataViewMetadataColumn[], role: string): number[] {
+        return cols
             .map((c, i) => ({ c, i }))
             .filter(x => x.c.roles?.[role])
             .sort((a, b) => Visual.roleIndex(a.c, role) - Visual.roleIndex(b.c, role))
             .map(x => x.i);
+    }
+
+    /** v1.45: the measures of the groups offered, each once, in button order. */
+    private static offeredValues(cols: DataViewMetadataColumn[], groups: number[]): number[] {
+        return Array.from(new Set(groups.flatMap(g => Visual.byRole(cols, `valueGroup${g}`))));
+    }
+
+    /**
+     * Column positions; the value columns are those of the open group (v1.45). Value group 1 is the snapshot:
+     * its first measure is the amount and the rest the details (saved with the comment, the history and
+     * Compare, and the order of the Daily values): age buckets (youngest first), Gross, the rest, Net On Account.
+     */
+    private static indexColumns(cols: DataViewMetadataColumn[], active: number | null): ColumnIndex {
+        const byRole = (role: string) => Visual.byRole(cols, role);
         const statusDate = byRole("statusDate")[0] ?? -1;
         // With Statusdato the month is the first key, so at most two key fields
         const keys = byRole("key").slice(0, statusDate >= 0 ? 2 : 3);
-        const details = byRole("details");
-        const detailValues = byRole("detailValues");
+        const info = byRole("details");
+        const values = active !== null ? byRole(`valueGroup${active}`) : [];
         const afterComment = byRole("afterComment");
+        const snapshot = byRole("valueGroup1");
+        const amount = snapshot[0] ?? -1;
+        const lower = (i: number) => Number(/(\d+)/.exec(cols[i].displayName)?.[1] ?? 0);
+        const details = snapshot.slice(1)
+            .map((i, n) => ({ i, n, r: Visual.valueRank(cols[i].displayName) }))
+            .sort((a, b) => a.r - b.r || (a.r === 0 ? lower(a.i) - lower(b.i) : 0) || a.n - b.n)
+            .map(x => x.i);
         return {
             keys,
-            shown: [...keys, ...details, ...byRole("values"), ...detailValues, ...afterComment],
-            detailValues,
+            shown: [...keys, ...info, ...values, ...afterComment],
+            values,
             afterComment,
+            amount,
+            details,
             category: byRole("category")[0] ?? -1,
             comment: byRole("comment")[0],
             user: byRole("user")[0] ?? -1,
-            snapshot: byRole("snapshot")[0] ?? -1,
             statusDate,
-            previous: byRole("previousComment")[0] ?? -1,
             history: byRole("history")[0] ?? -1,
-            revisions: byRole("revisions")[0] ?? -1,
             daily: byRole("dailyValues")[0] ?? -1,
             period: byRole("period")[0] ?? -1,
-            labelCount: keys.length + details.length
+            labelCount: keys.length + info.length
         };
     }
 
-    /** Top N ranks by the Sort by column (matched by queryName), else the first value column; -1 when none. */
-    private static rankColumn(cols: DataViewMetadataColumn[], sortId: unknown): number {
-        const values = cols.map((c, i) => ({ c, i })).filter(x => x.c.roles?.values);
-        const hit = values.find(x => (x.c.queryName ?? x.c.displayName) === sortId) ?? values[0];
-        return hit ? hit.i : -1;
+    /** Top N ranks by the Sort by column (matched by queryName), else the amount (first measure of Value group 1); -1 when none. */
+    private static rankColumn(cols: DataViewMetadataColumn[], sortId: unknown, offered: number[], amount: number): number {
+        return offered.find(i => (cols[i].queryName ?? cols[i].displayName) === sortId) ?? amount;
     }
 
     /** Reads the Statusdato measure (same value on every row) and shows it in the toolbar. */
@@ -1398,6 +1393,8 @@ export class Visual implements IVisual {
         this.yearOpen = false;
         this.openQuarters.clear();
         this.table.setSelected(this.historyId);
+        // v1.45: closing the history (✕, or the same row again) puts the panels away; ▴ brings them back
+        if (this.historyId === null) this.showPanels = false;
         this.renderHistory();
     }
 
@@ -1406,6 +1403,7 @@ export class Visual implements IVisual {
         this.yearData = null;
         this.renderTimeline();
         this.renderYear();
+        this.applyPull();
         // v1.44: after the Compare box is drawn, so its customer is known
         this.syncCompareFilter();
     }
@@ -1433,7 +1431,8 @@ export class Visual implements IVisual {
             return;
         }
         const h = this.settings.historyCard;
-        const allRevisions = parseRevisions(row.revisions);
+        // v1.45: no Revisions field: the timeline and the year list show the saved comments only
+        const allRevisions = new Map<number, Revision[]>();
         // With the Period field: always the rolling 14 months (Jan 2027: Dec 2025 - Jan 2027) with the report's
         // values (measures); one month more is read so the oldest month also gets its change
         const span = this.selectedPeriod !== null ? yearWindow(this.selectedPeriod) : null;
@@ -1450,10 +1449,10 @@ export class Visual implements IVisual {
         const entries = build(true);
         const label = h.amountLabel.value.trim() || this.snapshotHeader;
         if (span) {
-            const yearEntries = this.hideRemoved ? entries : build(false);
+            const yearEntries = entries;
             this.yearData = { who: row.label, from: span.from, to: span.current, label,
                 entries: yearEntries.filter(e => e.month >= span.from && e.month <= span.current),
-                revisions: this.hideRevisions ? new Map<number, Revision[]>() : allRevisions };
+                revisions: allRevisions };
         }
         const byMonth = new Map<number, HistoryEntry>();
         const prevOf = (m: number) => byMonth.get(m % 100 === 1 ? m - 89 : m - 1);
@@ -1604,13 +1603,6 @@ export class Visual implements IVisual {
         return li;
     }
 
-    /** Closes the gear menu (in the year list). */
-    private closeHistoryMenu(): void {
-        this.historyMenuOpen = false;
-        this.yearEl.querySelector(".at-history-menu")?.remove();
-        this.yearEl.querySelector(".at-history-gear")?.classList.remove("on");
-    }
-
     /**
      * One month on the timeline: "Dec 2026" (Latest), "Total WIP 31.12", the amount with
      * the change from the month before, the breakdown bars for this and the previous month,
@@ -1641,7 +1633,6 @@ export class Visual implements IVisual {
                 up.addEventListener("click", ev => {
                     ev.stopPropagation();
                     this.yearOpen = true;
-                    this.closeHistoryMenu();
                     this.renderYear();
                 });
                 month.appendChild(up);
@@ -1755,81 +1746,6 @@ export class Visual implements IVisual {
         return svg;
     }
 
-    /** Gear bottom left of the year list: "Show comment history" (earlier versions and cleared comments; off by default). */
-    /**
-     * The gear (v1.17.2): after the code "mc" the comment history shows at once (no menu);
-     * a click on the gear while it shows hides it again, the next click shows it (no code again).
-     */
-    private historySettings(): HTMLElement {
-        const wrap = document.createElement("span");
-        wrap.className = "at-history-settings";
-        const gear = document.createElement("button");
-        gear.type = "button";
-        const shown = !this.hideRevisions;
-        gear.className = "at-history-gear" + (shown || this.historyMenuOpen ? " on" : "");
-        gear.textContent = "⚙";
-        gear.title = shown ? "Hide the comment history" : "Show the comment history";
-        gear.setAttribute("aria-label", gear.title);
-        gear.setAttribute("aria-pressed", String(shown));
-        wrap.appendChild(gear);
-        const setShown = (v: boolean) => {
-            this.hideRevisions = !v;
-            this.hideRemoved = !v;
-            this.historyMenuOpen = false;
-            this.renderHistory();
-        };
-        // Code first: a guard against clicks, not real security
-        const menu = () => {
-            const m = document.createElement("div");
-            m.className = "at-history-menu";
-            const code = document.createElement("input");
-            code.type = "password";
-            code.className = "at-history-code";
-            code.placeholder = "Code";
-            code.autocomplete = "off";
-            code.setAttribute("aria-label", "Code for the comment history");
-            const msg = document.createElement("div");
-            msg.className = "at-history-code-msg";
-            code.addEventListener("input", () => {
-                msg.textContent = "";
-                if (code.value.trim().toLowerCase() === "mc") {
-                    this.historyUnlocked = true;
-                    setShown(true);
-                }
-            });
-            code.addEventListener("keydown", ev => {
-                ev.stopPropagation();
-                if (ev.key === "Enter") msg.textContent = "Wrong code";
-            });
-            m.append(code, msg);
-            window.setTimeout(() => code.focus(), 0);
-            return m;
-        };
-        // The menu is fixed (opens upwards from the gear), so the scrolling list does not cut it off
-        const open = () => {
-            const m = menu();
-            wrap.appendChild(m);
-            const place = () => {
-                const r = gear.getBoundingClientRect();
-                m.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - m.offsetWidth - 4))}px`;
-                const above = r.top - m.offsetHeight - 4;
-                m.style.top = `${above >= 4 ? above : r.bottom + 4}px`;
-            };
-            place();
-            window.requestAnimationFrame(place);
-        };
-        if (this.historyMenuOpen && !this.historyUnlocked) open();
-        gear.addEventListener("click", () => {
-            if (shown) return setShown(false);
-            if (this.historyUnlocked) return setShown(true);
-            this.historyMenuOpen = !this.historyMenuOpen;
-            gear.classList.toggle("on", this.historyMenuOpen);
-            if (this.historyMenuOpen) open();
-            else wrap.querySelector(".at-history-menu")?.remove();
-        });
-        return wrap;
-    }
-
     private barColors(): string[] {
         const h = this.settings.historyCard;
         return [h.color1, h.color2, h.color3, h.color4].map(c => c.value?.value || "#a19f9d");
@@ -1906,12 +1822,8 @@ export class Visual implements IVisual {
             down.title = "Back to all months (Esc)";
             down.setAttribute("aria-label", down.title);
         }
-        // v1.25: the checkboxes in the top right corner; v1.27: the gear right of them.
-        // v1.34: not in a month's versions; the legend is under the chart (bottom right)
-        if (focus === null) {
-            head.append(this.partToggles(this.yearShow, () => this.renderYear()));
-            if (this.hasRevisionsField) head.appendChild(this.historySettings());
-        }
+        // v1.25: the checkboxes in the top right corner (not in a month's versions); the legend is under the chart (bottom right)
+        if (focus === null) head.append(this.partToggles(this.yearShow, () => this.renderYear()));
         el.appendChild(head);
         const grid = document.createElement("div");
         // v1.22: the open versions get the columns Submitted by and Changed by

@@ -69,8 +69,8 @@ class TableCard extends FormattingSettingsCard {
     showCategory = new formattingSettings.ToggleSwitch({
         name: "showCategory",
         displayName: "Show category",
-        description: "Turn off for comments only. The Category (saved) field is then not needed.",
-        value: true
+        description: "Turn on to choose a category per row (needs the Category (saved) field). Off by default: comments only.",
+        value: false
     });
 
     categories = new formattingSettings.TextInput({
@@ -146,6 +146,44 @@ class TableCard extends FormattingSettingsCard {
     ];
 }
 
+const GROUP_NUMBERS = ["1", "2", "3"].map(v => ({ value: v, displayName: v }));
+const groupNumber = (name: string, displayName: string, value: number, description: string) =>
+    new formattingSettings.ItemDropdown({ name, displayName, description, items: GROUP_NUMBERS, value: GROUP_NUMBERS[value - 1] });
+const groupName = (g: number) => new formattingSettings.TextInput({
+    name: `name${g}`,
+    displayName: `Group ${g} name`,
+    description: `Shown on the button for Value group ${g}.`,
+    placeholder: `Group ${g}`,
+    value: `Group ${g}`
+});
+
+/** v1.45: Value group 1-3 replace Values and Detail values; the buttons top right switch between them. */
+class ValueGroupsCard extends FormattingSettingsCard {
+    count = groupNumber("count", "Number of groups", 1, "How many value groups the buttons top right offer (groups without measures are left out). With one group there are no buttons.");
+    name1 = groupName(1);
+    position1 = groupNumber("position1", "Group 1 position", 1, "Where Group 1 is among the buttons (1 = first, open from the start).");
+    name2 = groupName(2);
+    position2 = groupNumber("position2", "Group 2 position", 2, "Where Group 2 is among the buttons (1 = first, open from the start).");
+    name3 = groupName(3);
+    position3 = groupNumber("position3", "Group 3 position", 3, "Where Group 3 is among the buttons (1 = first, open from the start).");
+
+    /** The groups offered (up to Number of groups), by position; ties keep the group order. */
+    groups(): Array<{ group: number; name: string }> {
+        const n = Number(this.count.value?.value ?? 1);
+        return [
+            { group: 1, name: this.name1.value, pos: Number(this.position1.value?.value ?? 1) },
+            { group: 2, name: this.name2.value, pos: Number(this.position2.value?.value ?? 2) },
+            { group: 3, name: this.name3.value, pos: Number(this.position3.value?.value ?? 3) }
+        ].slice(0, n)
+            .sort((a, b) => a.pos - b.pos || a.group - b.group)
+            .map(g => ({ group: g.group, name: g.name.trim() || `Group ${g.group}` }));
+    }
+
+    name: string = "valueGroups";
+    displayName: string = "Value groups";
+    slices: Array<FormattingSettingsSlice> = [this.count, this.name1, this.position1, this.name2, this.position2, this.name3, this.position3];
+}
+
 const toggle = (name: string, displayName: string, value: boolean, description?: string) =>
     new formattingSettings.ToggleSwitch({ name, displayName, description, value });
 
@@ -177,7 +215,7 @@ class HistoryCard extends FormattingSettingsCard {
     amountLabel = new formattingSettings.TextInput({
         name: "amountLabel",
         displayName: "Amount label",
-        description: "Shown before the amount, e.g. WIP. Empty = the name of the Snapshot amount field.",
+        description: "Shown before the amount, e.g. WIP. Empty = the name of the first measure in Value group 1 (snapshot).",
         placeholder: "WIP",
         value: ""
     });
@@ -223,7 +261,7 @@ class HistoryCard extends FormattingSettingsCard {
     barSegments = new formattingSettings.NumUpDown({
         name: "barSegments",
         displayName: "Breakdown bar values",
-        description: "The first Detail values drawn as a bar under the amount (0-4, 0 = no bar). The rest are only listed in the tooltip.",
+        description: "The first values (after the amount) drawn as a bar under the amount (0-4, 0 = no bar). The rest are only listed in the tooltip.",
         value: 4
     });
 
@@ -241,9 +279,10 @@ class HistoryCard extends FormattingSettingsCard {
 
 export class VisualFormattingSettingsModel extends FormattingSettingsModel {
     tableCard = new TableCard();
+    valueGroupsCard = new ValueGroupsCard();
     toolbarCard = new ToolbarCard();
     historyCard = new HistoryCard();
     writeBackCard = new WriteBackCard();
 
-    cards = [this.tableCard, this.toolbarCard, this.historyCard, this.writeBackCard];
+    cards = [this.tableCard, this.valueGroupsCard, this.toolbarCard, this.historyCard, this.writeBackCard];
 }

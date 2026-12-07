@@ -121,34 +121,34 @@ function driftDataView() {
   const cols = [
     { displayName: "Kundenummer", queryName: "Kunde.Kundenummer", roles: { key: true }, rolesIndex: { key: [0] }, type: { integer: true, numeric: true } },
     { displayName: "Kundenavn", roles: { details: true }, rolesIndex: { details: [0] }, type: { text: true } },
-    { displayName: "WIP", roles: { values: true, snapshot: true }, rolesIndex: { values: [0], snapshot: [0] }, type: { numeric: true }, format: "#,0" },
+    // v1.45: Value group 1 "All" = WIP and every detail; Value group 2 "Selected" = WIP, 61-90, 91+, Gross WIP, Net On Account
+    { displayName: "WIP", roles: { valueGroup1: true, valueGroup2: true }, rolesIndex: { valueGroup1: [0], valueGroup2: [0] }, type: { numeric: true }, format: "#,0" },
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
     { displayName: "Statusdato", roles: { statusDate: true }, type: { dateTime: true } },
-    { displayName: "Forrige kommentar", roles: { previousComment: true }, type: { text: true } },
     { displayName: "Historikk", roles: { history: true }, type: { text: true } },
-    { displayName: "Revisjoner", roles: { revisions: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } },
     // [Endret]: Power BI sends date/time measures as ISO text with a Z; shown after the comment
     { displayName: "Submitted", roles: { afterComment: true }, rolesIndex: { afterComment: [0] }, type: { dateTime: true } },
     { displayName: "Author", roles: { afterComment: true }, rolesIndex: { afterComment: [1] }, type: { text: true } },
-    ...DETAIL_LABELS.map((l, j) => ({ displayName: l, roles: { detailValues: true }, rolesIndex: { detailValues: [j] }, type: { numeric: true }, format: "#,0" }))
+    ...DETAIL_LABELS.map((l, j) => {
+      // ?swapgroups: Value group 1 (snapshot) = the selected numbers, Value group 2 = every number
+      const sel = [null, null, 1, 2, 3, 4][j], swap = location.search.includes("swapgroups");
+      const all = swap ? "valueGroup2" : "valueGroup1", few = swap ? "valueGroup1" : "valueGroup2";
+      return { displayName: l, roles: { [all]: true, ...(sel ? { [few]: true } : {}) },
+        rolesIndex: { [all]: [j + 1], ...(sel ? { [few]: [sel] } : {}) }, type: { numeric: true }, format: "#,0" };
+    })
   ];
   const v = document.getElementById("statusdate")?.value ?? "2026-11-30";
   const date = v ? new Date(v + "T00:00:00") : null;
   const m = date ? date.getFullYear() * 100 + date.getMonth() + 1 : 202611;
   const i = m === 202611 ? 0 : m === 202610 ? 1 : 2;
-  // DAX-like: [Kommentar] for the status month, [Forrige kommentar] = latest earlier month, as "YYYYMM|text"
-  const prev = (no, mm = m) => { let best = null; cached.forEach((s, k) => { const [km, kc] = k.split("|").map(Number); if (kc === no && km < mm && (!best || km > best.m)) best = { m: km, c: s.comment }; }); return best ? best.m + "|" + best.c : null; };
   // DAX-like [Historikk]: months <= status month, "month␟time␟user␟amount␟category␟comment" joined by ␞
-  // ?emptyhist: [Historikk] returns blank (the timeline then comes from Revisions)
+  // ?emptyhist: [Historikk] returns blank
   const hist = no => location.search.includes("emptyhist") ? null : Array.from(cached).map(([k, s]) => [k.split("|").map(Number), s]).filter(([[km, kc]]) => kc === no && km <= m)
     .sort((a, b) => a[0][0] - b[0][0])
     .map(([[km], s]) => [km, s.at ?? "2026-12-01T10:01:00", s.modifiedBy ?? "", s.amount ?? "", s.category ?? "", s.sd ?? "", detailsJson(s.details, s.amount, km), s.comment ?? ""].join("␟")).join("␞") || null;
-  // DAX-like [Revisjoner]: "month␟from␟to␟user␟amount␟isRemoval␟category␟comment" joined by ␞
-  const revs = no => cachedVersions.filter(v => Number(v[0].split("|")[1]) === no && Number(v[0].split("|")[0]) <= m)
-    .map(v => [v[0].split("|")[0], v[1], v[2], v[3], v[4], v[5] ? "True" : "False", v[5] ? "" : eom(v[0].split("|")[0]), "", v[5] ? "" : detailsJson(v[7], v[4], Number(v[0].split("|")[0])), v[6]].join("\u241f")).join("\u241e") || null;
   const rows = customers
-    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), prev(no), hist(no), revs(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null, cached.get(m + "|" + no)?.modifiedBy ?? null,
+    .map(([no, name, w]) => [no, name, w[i], cached.get(m + "|" + no)?.comment ?? null, date && date.toISOString(), hist(no), "ola@firma.no", cached.get(m + "|" + no) ? "2026-12-01T09:01:00.000Z" : null, cached.get(m + "|" + no)?.modifiedBy ?? null,
       ...details(w[i], m + no).map(d => d.value)])
     .sort((a, b) => b[2] - a[2]);
   // ?period: Period field = Dato[ÅrMåned]; one row per customer and month (Dec 2025 - Nov 2026), Top N in the visual
@@ -183,14 +183,15 @@ function driftDataView() {
       for (const [no, name, w] of [...customers, ...extra]) {
         const wip = Math.round(w[0] * (0.75 + 0.25 * Math.sin((pm % 100 + no) / 2)) / 1000) * 1000;
         const s = cached.get(pm + "|" + no);
-        rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), prev(no, pm), hist(no), revs(no), "ola@firma.no",
+        rows.push([no, name, wip, s?.comment ?? null, last.toISOString(), hist(no), "ola@firma.no",
           s ? "2026-12-01T09:01:00.000Z" : null, s?.modifiedBy ?? null, ...details(wip, pm + no).map(d => d.value), pm, ...(DAILY ? [daily(wip, pm, no)] : [])]);
       }
     }
   }
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      table: { title: "WIP – topp 10 kunder", showCategory: false, showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
+      valueGroups: { count: "2", name1: "All", name2: "Selected", ...(location.search.includes("selfirst") ? { position1: "2", position2: "1" } : {}) },
+      table: { title: "WIP – topp 10 kunder", showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject() },
       history: { show: !location.search.includes("nohist"), amountLabel: "Total WIP", ...(CMPF ? { compareDateColumn: "CompareDato[DatoNr]", compareCustomerColumn: "CompareKunde[CmpKunde]" } : {}) } } },
@@ -212,8 +213,8 @@ function dataView() {
     { displayName: "Prosjekt", roles: { key: true }, rolesIndex: { key: [0] }, type: { text: true } },
     { displayName: "År", roles: { key: true }, rolesIndex: { key: [1] }, type: { integer: true, numeric: true } },
     { displayName: "Prosjektnavn", roles: { details: true }, rolesIndex: { details: [0] }, type: { text: true } },
-    { displayName: "Timepris", roles: { values: true }, rolesIndex: { values: [0] }, type: { numeric: true }, format: "#,0" },
-    { displayName: "Endring", roles: { values: true }, rolesIndex: { values: [1] }, type: { numeric: true }, format: "0.0 %" },
+    { displayName: "Timepris", roles: { valueGroup1: true }, rolesIndex: { valueGroup1: [0] }, type: { numeric: true }, format: "#,0" },
+    { displayName: "Endring", roles: { valueGroup1: true }, rolesIndex: { valueGroup1: [1] }, type: { numeric: true }, format: "0.0 %" },
     { displayName: "Kategori", roles: { category: true }, type: { text: true } },
     { displayName: "Kommentar", roles: { comment: true }, type: { text: true } },
     { displayName: "User", roles: { user: true }, type: { text: true } }
@@ -224,7 +225,7 @@ function dataView() {
   });
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://demo.azurewebsites.net/api/assessment/save", functionKey: "x", context: "Ratejustering" },
-      table: { title: "Ratejustering 2026 – vurdering", ...sortObject() }, toolbar: toolbarObject() } },
+      table: { title: "Ratejustering 2026 – vurdering", showCategory: true, ...sortObject() }, toolbar: toolbarObject() } },
     table: { columns: cols, rows } }];
 }
 

@@ -175,10 +175,12 @@ Power BI Service står utenfor nettverket og trenger en gateway for å lese `vw_
   |---|---|
   | Radnøkkel | `Prosjekt`, deretter `År` |
   | Infokolonner | `Prosjektnavn`, `Segment` |
-  | Verdier | `Timepris`, `Endring`, `Timer` (Sum) |
+  | Value group 1 (snapshot) | `Timepris`, `Endring`, `Timer` (Sum) |
   | Kategori (lagret) | `Kategori` |
   | Kommentar (lagret) | `Kommentar` |
   | Bruker | `User` |
+
+  - **Format › Table › Show category:** på (av som standard fra v1.45)
 
   - Høyreklikk `Prosjekt` i Radnøkkel og velg **Vis elementer uten data**
 
