@@ -75,7 +75,10 @@ if (DRIFT) {
 const PERIOD = location.search.includes("period");
 const PERIOD_MONTHS = [202509, 202510, 202511, 202512, 202601, 202602, 202603, 202604, 202605, 202606, 202607, 202608, 202609, 202610, 202611];
 // Detail values (WIP age buckets): split of an amount, different per month/customer
-const DETAIL_LABELS = ["Gross WIP 0-30 Days", "Gross WIP 31-60 Days", "Gross WIP 61-90 Days", "Gross WIP 91+ Days", "Gross WIP", "Net On Account"];
+// ?longnames: long measure names, as in Invoice Unpaid
+const DETAIL_LABELS = location.search.includes("longnames")
+  ? ["Invoiced Unpaid Incl. VAT Due 1-30 Days", "Invoiced Unpaid Incl. VAT Due 31-60 Days", "Invoiced Unpaid Incl. VAT Due 61-90 Days", "Invoiced Unpaid Incl. VAT Due 91+ Days", "Gross WIP", "Net On Account"]
+  : ["Gross WIP 0-30 Days", "Gross WIP 31-60 Days", "Gross WIP 61-90 Days", "Gross WIP 91+ Days", "Gross WIP", "Net On Account"];
 function details(amount, seed) {
   const a = Number(amount) || 0, r = (seed * 7919) % 97 / 97;
   const f = [0.3 + 0.4 * r, 0.25 - 0.1 * r, 0.12 + 0.1 * (1 - r)];

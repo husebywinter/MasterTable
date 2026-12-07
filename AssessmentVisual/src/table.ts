@@ -233,7 +233,7 @@ export class TableView {
             label.className = "h-label";
             label.textContent = text;
             th.appendChild(label);
-            th.title = "Sort";
+            th.title = `${text} (click to sort)`;
             if (this.sort?.col === key) th.classList.add(this.sort.dir === 1 ? "sort-asc" : "sort-desc");
             if (typeof key === "number" && opts.columns[key]?.label && !opts.columns[key]?.numeric) this.addResizer(th, key);
             th.addEventListener("click", () => {
