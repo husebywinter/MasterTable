@@ -1,5 +1,5 @@
 Submitted at =
-VAR d = MAX ( common_dim_date[TheDate] )
+VAR d = MAX ( dim_date[TheDate] )
 VAR m = YEAR ( d ) * 100 + MONTH ( d )
 RETURN
     IF (
