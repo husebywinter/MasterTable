@@ -32,7 +32,9 @@ BEGIN
         EXEC sp_executesql N'
             DELETE dbo.DriftOppdragComment        WHERE @r IS NULL OR Report = @r;
             DELETE dbo.DriftOppdragCommentHistory WHERE @r IS NULL OR Report = @r;
-            DELETE dbo.DriftOppdragSaveBatch      WHERE @r IS NULL OR Report = @r;',
+            DELETE dbo.DriftOppdragSaveBatch      WHERE @r IS NULL OR Report = @r;
+            IF OBJECT_ID(''dbo.DriftOppdragCommentVersion'') IS NOT NULL
+                DELETE dbo.DriftOppdragCommentVersion WHERE @r IS NULL OR Report = @r;',
             N'@r NVARCHAR(50)', @r = @Rapport;
         ALTER TABLE dbo.DriftOppdragComment SET (SYSTEM_VERSIONING = ON (
             HISTORY_TABLE = dbo.DriftOppdragCommentHistory, DATA_CONSISTENCY_CHECK = ON));

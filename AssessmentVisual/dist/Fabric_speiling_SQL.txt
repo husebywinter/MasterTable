@@ -1,0 +1,195 @@
+-- ============================================================
+-- Speiling til Fabric – historikk som kan speiles
+--
+-- Fabric kan ikke speile historikktabellene til temporal tables
+-- (dbo.DriftOppdragCommentHistory og dbo.AssessmentHistory).
+-- Dette skriptet lager en vanlig kopi av hver, med primærnøkkel:
+--   dbo.DriftOppdragCommentVersion  (kopi av DriftOppdragCommentHistory)
+--   dbo.AssessmentVersion           (kopi av AssessmentHistory)
+-- En trigger kopierer nye historikkrader i samme transaksjon som lagringen.
+-- Eksisterende historikk kopieres én gang. Ingen data endres.
+-- Trygt å kjøre flere ganger.
+--
+-- DEL 1 kjøres i Azure SQL, DEL 2 i Fabric.
+-- ============================================================
+
+
+-- ════════════════════════════════════════════════════════════
+-- DEL 1: Azure-portalen › SQL-databasen › Query editor
+-- Lukk Power BI Desktop først. Lim inn hele DEL 1 og trykk Run
+-- (ingen tekst markert). Til slutt skal "mangler" være 0 på begge.
+-- ════════════════════════════════════════════════════════════
+
+IF OBJECT_ID('dbo.DriftOppdragCommentVersion') IS NULL
+CREATE TABLE dbo.DriftOppdragCommentVersion (
+    VersionId   BIGINT IDENTITY CONSTRAINT PK_DriftOppdragCommentVersion PRIMARY KEY,
+    Report      NVARCHAR(50)     NOT NULL,
+    MonthKey    INT              NOT NULL,
+    CustomerNo  NVARCHAR(50)     NOT NULL,
+    Category    NVARCHAR(50)     NULL,
+    Comment     NVARCHAR(2000)   NULL,
+    Amount      DECIMAL(19,4)    NULL,
+    SnapshotDate DATE            NULL,
+    Details     NVARCHAR(4000)   NULL,
+    ModifiedBy  NVARCHAR(200)    NOT NULL,
+    BatchId     UNIQUEIDENTIFIER NOT NULL,
+    ValidFrom   DATETIME2        NOT NULL,
+    ValidTo     DATETIME2        NOT NULL
+);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_DriftOppdragCommentVersion_Row')
+CREATE INDEX IX_DriftOppdragCommentVersion_Row
+    ON dbo.DriftOppdragCommentVersion (Report, MonthKey, CustomerNo, ValidFrom, ValidTo);
+
+IF OBJECT_ID('dbo.AssessmentVersion') IS NULL
+CREATE TABLE dbo.AssessmentVersion (
+    VersionId   BIGINT IDENTITY CONSTRAINT PK_AssessmentVersion PRIMARY KEY,
+    Context     NVARCHAR(100)    NOT NULL,
+    Key1        NVARCHAR(200)    NOT NULL,
+    Key2        NVARCHAR(200)    NOT NULL,
+    Key3        NVARCHAR(200)    NOT NULL,
+    Category    NVARCHAR(50)     NULL,
+    Comment     NVARCHAR(2000)   NULL,
+    ModifiedBy  NVARCHAR(200)    NOT NULL,
+    BatchId     UNIQUEIDENTIFIER NOT NULL,
+    ValidFrom   DATETIME2        NOT NULL,
+    ValidTo     DATETIME2        NOT NULL
+);
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_AssessmentVersion_Row')
+CREATE INDEX IX_AssessmentVersion_Row
+    ON dbo.AssessmentVersion (Context, Key1, Key2, Key3, ValidFrom, ValidTo);
+
+-- Etter hver UPDATE/DELETE: kopier de nye historikkradene for de endrede radene.
+-- Temporal-historikken er skrevet før en AFTER-trigger kjører.
+EXEC(N'CREATE OR ALTER TRIGGER dbo.trg_DriftOppdragComment_Version
+ON dbo.DriftOppdragComment AFTER UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+    INSERT dbo.DriftOppdragCommentVersion
+        (Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo)
+    SELECT h.Report, h.MonthKey, h.CustomerNo, h.Category, h.Comment, h.Amount, h.SnapshotDate, h.Details, h.ModifiedBy, h.BatchId, h.ValidFrom, h.ValidTo
+    FROM dbo.DriftOppdragCommentHistory h
+    WHERE EXISTS (SELECT 1 FROM deleted d
+                  WHERE d.Report = h.Report AND d.MonthKey = h.MonthKey AND d.CustomerNo = h.CustomerNo)
+      AND NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragCommentVersion v
+                      WHERE v.Report = h.Report AND v.MonthKey = h.MonthKey AND v.CustomerNo = h.CustomerNo
+                        AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo);
+END;');
+
+EXEC(N'CREATE OR ALTER TRIGGER dbo.trg_Assessment_Version
+ON dbo.Assessment AFTER UPDATE, DELETE AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM deleted) RETURN;
+    INSERT dbo.AssessmentVersion
+        (Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo)
+    SELECT h.Context, h.Key1, h.Key2, h.Key3, h.Category, h.Comment, h.ModifiedBy, h.BatchId, h.ValidFrom, h.ValidTo
+    FROM dbo.AssessmentHistory h
+    WHERE EXISTS (SELECT 1 FROM deleted d
+                  WHERE d.Context = h.Context AND d.Key1 = h.Key1 AND d.Key2 = h.Key2 AND d.Key3 = h.Key3)
+      AND NOT EXISTS (SELECT 1 FROM dbo.AssessmentVersion v
+                      WHERE v.Context = h.Context AND v.Key1 = h.Key1 AND v.Key2 = h.Key2 AND v.Key3 = h.Key3
+                        AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo);
+END;');
+
+-- Kopier historikken som finnes fra før (bare det som mangler)
+EXEC(N'INSERT dbo.DriftOppdragCommentVersion
+    (Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo)
+SELECT h.Report, h.MonthKey, h.CustomerNo, h.Category, h.Comment, h.Amount, h.SnapshotDate, h.Details, h.ModifiedBy, h.BatchId, h.ValidFrom, h.ValidTo
+FROM dbo.DriftOppdragCommentHistory h
+WHERE NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragCommentVersion v
+                  WHERE v.Report = h.Report AND v.MonthKey = h.MonthKey AND v.CustomerNo = h.CustomerNo
+                    AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo)
+ORDER BY h.ValidFrom;');
+
+EXEC(N'INSERT dbo.AssessmentVersion
+    (Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo)
+SELECT h.Context, h.Key1, h.Key2, h.Key3, h.Category, h.Comment, h.ModifiedBy, h.BatchId, h.ValidFrom, h.ValidTo
+FROM dbo.AssessmentHistory h
+WHERE NOT EXISTS (SELECT 1 FROM dbo.AssessmentVersion v
+                  WHERE v.Context = h.Context AND v.Key1 = h.Key1 AND v.Key2 = h.Key2 AND v.Key3 = h.Key3
+                    AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo)
+ORDER BY h.ValidFrom;');
+
+-- Sjekk: "mangler" skal være 0. Kjør denne igjen etter neste lagring i
+-- visualen; er den fortsatt 0, virker triggeren.
+EXEC(N'SELECT N''DriftOppdragCommentHistory'' AS historikk,
+       (SELECT COUNT(*) FROM dbo.DriftOppdragCommentHistory) AS rader,
+       (SELECT COUNT(*) FROM dbo.DriftOppdragCommentVersion) AS kopi,
+       (SELECT COUNT(*) FROM dbo.DriftOppdragCommentHistory h
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.DriftOppdragCommentVersion v
+                          WHERE v.Report = h.Report AND v.MonthKey = h.MonthKey AND v.CustomerNo = h.CustomerNo
+                            AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo)) AS mangler
+UNION ALL
+SELECT N''AssessmentHistory'',
+       (SELECT COUNT(*) FROM dbo.AssessmentHistory),
+       (SELECT COUNT(*) FROM dbo.AssessmentVersion),
+       (SELECT COUNT(*) FROM dbo.AssessmentHistory h
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.AssessmentVersion v
+                          WHERE v.Context = h.Context AND v.Key1 = h.Key1 AND v.Key2 = h.Key2 AND v.Key3 = h.Key3
+                            AND v.ValidFrom = h.ValidFrom AND v.ValidTo = h.ValidTo));');
+
+
+-- ════════════════════════════════════════════════════════════
+-- DEL 2: Fabric › den speilede databasen › SQL analytics endpoint › New SQL query
+-- Først: trykk ⟳ i speilingen (eller "Manage replication") og sjekk at
+-- DriftOppdragCommentVersion og AssessmentVersion er med.
+-- Viewene i Azure SQL blir ikke speilet; disse lager dem på nytt i Fabric,
+-- med samme navn og kolonner. Marker én blokk om gangen og trykk Run.
+-- ════════════════════════════════════════════════════════════
+
+CREATE OR ALTER VIEW dbo.vw_DriftOppdragComment AS
+SELECT c.Report, c.MonthKey, c.CustomerNo,
+       CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
+       c.Category, k.SortOrder AS CategorySort, c.Comment,
+       c.Amount AS AmountAtComment, c.SnapshotDate, c.Details AS DetailsAtComment,
+       c.ModifiedBy, CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ModifiedAt
+FROM dbo.DriftOppdragComment c
+LEFT JOIN dbo.DriftOppdragCategory k ON k.Code = c.Category;
+
+CREATE OR ALTER VIEW dbo.vw_DriftOppdragCommentHistory AS
+SELECT c.Report, c.MonthKey, c.CustomerNo,
+       CONCAT(c.MonthKey, N'|', c.CustomerNo) AS RowKey,
+       c.Category, c.Comment, c.Amount AS AmountAtComment, c.SnapshotDate, c.Details AS DetailsAtComment,
+       c.ModifiedBy, c.BatchId,
+       CAST(c.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
+       CASE WHEN c.ValidTo >= '9999-12-31' THEN c.ValidTo ELSE CAST(c.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo,
+       CAST(CASE WHEN c.ValidFrom = c.ValidTo THEN 1 ELSE 0 END AS BIT) AS IsRemoval
+FROM (
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragComment
+    UNION ALL
+    SELECT Report, MonthKey, CustomerNo, Category, Comment, Amount, SnapshotDate, Details, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.DriftOppdragCommentVersion
+) c;
+
+CREATE OR ALTER VIEW dbo.vw_Assessment AS
+SELECT a.Context, a.Key1, a.Key2, a.Key3,
+       CONCAT_WS(N'|', a.Key1, NULLIF(a.Key2, N''), NULLIF(a.Key3, N'')) AS RowKey,
+       a.Category, c.SortOrder AS CategorySort, a.Comment,
+       a.ModifiedBy, CAST(a.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ModifiedAt
+FROM dbo.Assessment a
+LEFT JOIN dbo.AssessmentCategory c ON c.Code = a.Category;
+
+-- Som FOR SYSTEM_TIME ALL i Azure SQL: versjoner med null varighet tas ikke med
+CREATE OR ALTER VIEW dbo.vw_AssessmentHistory AS
+SELECT a.Context, a.Key1, a.Key2, a.Key3,
+       CONCAT_WS(N'|', a.Key1, NULLIF(a.Key2, N''), NULLIF(a.Key3, N'')) AS RowKey,
+       a.Category, a.Comment, a.ModifiedBy, a.BatchId,
+       CAST(a.ValidFrom AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) AS ValidFrom,
+       CASE WHEN a.ValidTo >= '9999-12-31' THEN a.ValidTo ELSE CAST(a.ValidTo AT TIME ZONE 'UTC' AT TIME ZONE 'W. Europe Standard Time' AS DATETIME2(0)) END AS ValidTo
+FROM (
+    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.Assessment
+    UNION ALL
+    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
+    FROM dbo.AssessmentVersion
+    WHERE ValidFrom < ValidTo
+) a;
+
+-- Sjekk i Fabric: samme antall rader som i Azure SQL
+SELECT N'vw_DriftOppdragCommentHistory' AS viewnavn, COUNT(*) AS rader FROM dbo.vw_DriftOppdragCommentHistory
+UNION ALL
+SELECT N'vw_AssessmentHistory', COUNT(*) FROM dbo.vw_AssessmentHistory;

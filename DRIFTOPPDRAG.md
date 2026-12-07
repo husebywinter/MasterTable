@@ -149,7 +149,11 @@ Alle kan endre og tømme alle rader. Den som lagrer sist, vinner; det gis ingen 
 
 ## Tømme tabellene
 
-[`DriftOppdrag_Tom_tabeller_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Tom_tabeller_SQL.txt) sletter kommentarer, all historikk og lagringsloggen, for alle rapporter eller én (`@Rapport`). Kjørt som det er, viser det bare hvor mange rader som ville blitt slettet. Det sletter først når `@Bekreft = N'TØM'`. Kan ikke angres. Lukk Power BI Desktop først.
+[`DriftOppdrag_Tom_tabeller_SQL.txt`](AssessmentVisual/dist/DriftOppdrag_Tom_tabeller_SQL.txt) sletter kommentarer, all historikk og lagringsloggen, for alle rapporter eller én (`@Rapport`). Kjørt som det er, viser det bare hvor mange rader som ville blitt slettet. Det sletter først når `@Bekreft = N'TØM'`. Kan ikke angres. Lukk Power BI Desktop først. Kopien for Fabric (`DriftOppdragCommentVersion`) tømmes også.
+
+## Speiling til Fabric
+
+Fabric kan ikke speile historikktabellene (`DriftOppdragCommentHistory`, `AssessmentHistory`). [`Fabric_speiling_SQL.txt`](AssessmentVisual/dist/Fabric_speiling_SQL.txt) lager vanlige kopier med primærnøkkel (`DriftOppdragCommentVersion`, `AssessmentVersion`), som en trigger holder oppdatert, og kopierer historikken som finnes. DEL 1 kjøres i Azure SQL og DEL 2 i Fabrics SQL analytics endpoint. DEL 2 lager viewene på nytt der (`vw_DriftOppdragComment`, `vw_DriftOppdragCommentHistory`, `vw_Assessment`, `vw_AssessmentHistory`), fordi views ikke speiles. SQL-serveren må ha system-assigned managed identity satt som primær identity.
 
 Historikk for én rad:
 ```sql
