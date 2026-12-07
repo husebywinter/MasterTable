@@ -20,6 +20,6 @@ RETURN
                 vw_DriftOppdragComment[MonthKey], ASC
             ),
             REMOVEFILTERS ( vw_DriftOppdragComment[MonthKey] ),
-            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( dim_jobheader[ProjectNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )

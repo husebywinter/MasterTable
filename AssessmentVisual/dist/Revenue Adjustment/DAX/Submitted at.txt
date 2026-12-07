@@ -7,6 +7,6 @@ RETURN
         CALCULATE (
             MAX ( vw_DriftOppdragComment[ModifiedAt] ),
             vw_DriftOppdragComment[MonthKey] = m,
-            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
+            TREATAS ( VALUES ( dim_jobheader[ProjectNumber] ), vw_DriftOppdragComment[CustomerNo] )
         )
     )
