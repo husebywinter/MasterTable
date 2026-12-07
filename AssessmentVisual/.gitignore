@@ -9,5 +9,6 @@ dist/*
 !dist/*_SQL.txt
 !dist/Invoice Unpaid/
 !dist/Revenue Adjustment/
+!dist/Risk Provision/
 webpack.statistics.*.html
 certs/

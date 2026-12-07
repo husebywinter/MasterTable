@@ -1,0 +1,12 @@
+Submitted at =
+VAR d = MAX ( dim_date[TheDate] )
+VAR m = YEAR ( d ) * 100 + MONTH ( d )
+RETURN
+    IF (
+        HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+        CALCULATE (
+            MAX ( vw_DriftOppdragComment[ModifiedAt] ),
+            vw_DriftOppdragComment[MonthKey] = m,
+            TREATAS ( VALUES ( dim_jobheader[ProjectNumber] ), vw_DriftOppdragComment[CustomerNo] )
+        )
+    )

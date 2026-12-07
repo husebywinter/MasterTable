@@ -1,0 +1,2 @@
+CompareProsjekt =
+DISTINCT ( SELECTCOLUMNS ( dim_jobheader, "CmpProsjekt", dim_jobheader[ProjectNumber] ) )
