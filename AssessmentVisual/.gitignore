@@ -7,5 +7,6 @@ dist/*
 !dist/MasterTable-function.zip
 !dist/*_DAX.txt
 !dist/*_SQL.txt
+!dist/Kundefordringer/
 webpack.statistics.*.html
 certs/

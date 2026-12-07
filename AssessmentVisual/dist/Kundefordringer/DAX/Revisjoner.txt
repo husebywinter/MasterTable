@@ -1,0 +1,30 @@
+Revisjoner =
+VAR r = SELECTEDVALUE ( vw_DriftOppdragComment[Report] )
+VAR felt = UNICHAR ( 9247 )
+VAR rad = UNICHAR ( 9246 )
+RETURN
+    IF (
+        NOT ISBLANK ( r ),
+        CALCULATE (
+            CONCATENATEX (
+                vw_DriftOppdragCommentHistory,
+                vw_DriftOppdragCommentHistory[MonthKey] & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidFrom], "yyyy-mm-dd" ) & "T"
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidFrom], "hh:nn:ss" ) & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidTo], "yyyy-mm-dd" ) & "T"
+                    & FORMAT ( vw_DriftOppdragCommentHistory[ValidTo], "hh:nn:ss" ) & felt
+                    & vw_DriftOppdragCommentHistory[ModifiedBy] & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[AmountAtComment], "0" ) & felt
+                    & IF ( vw_DriftOppdragCommentHistory[IsRemoval], "1", "0" ) & felt
+                    & FORMAT ( vw_DriftOppdragCommentHistory[SnapshotDate], "yyyy-mm-dd" ) & felt
+                    & vw_DriftOppdragCommentHistory[Category] & felt
+                    & vw_DriftOppdragCommentHistory[DetailsAtComment] & felt
+                    & vw_DriftOppdragCommentHistory[Comment],
+                rad,
+                vw_DriftOppdragCommentHistory[ValidFrom], ASC
+            ),
+            vw_DriftOppdragCommentHistory[Report] = r,
+            REMOVEFILTERS ( vw_DriftOppdragCommentHistory[MonthKey] ),
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragCommentHistory[CustomerNo] )
+        )
+    )

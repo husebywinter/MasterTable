@@ -1,0 +1,2 @@
+CompareKunde =
+DISTINCT ( SELECTCOLUMNS ( common_dim_billto_customer, "CmpKunde", common_dim_billto_customer[BillToCustomerNumber] ) )

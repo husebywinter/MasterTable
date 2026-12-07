@@ -1,0 +1,11 @@
+Endret av KF =
+VAR m = YEAR ( [Statusdato KF] ) * 100 + MONTH ( [Statusdato KF] )
+RETURN
+    IF (
+        HASONEVALUE ( vw_DriftOppdragComment[Report] ),
+        CALCULATE (
+            MAX ( vw_DriftOppdragComment[ModifiedBy] ),
+            vw_DriftOppdragComment[MonthKey] = m,
+            TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
+        )
+    )
