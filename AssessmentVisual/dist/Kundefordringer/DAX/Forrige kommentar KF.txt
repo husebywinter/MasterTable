@@ -1,9 +1,0 @@
-Forrige kommentar KF =
-VAR m = YEAR ( [Statusdato KF] ) * 100 + MONTH ( [Statusdato KF] )
-VAR kunde = TREATAS ( VALUES ( common_dim_billto_customer[BillToCustomerNumber] ), vw_DriftOppdragComment[CustomerNo] )
-VAR siste =
-    CALCULATE ( MAX ( vw_DriftOppdragComment[MonthKey] ), vw_DriftOppdragComment[MonthKey] < m, kunde )
-VAR tekst =
-    CALCULATE ( MAX ( vw_DriftOppdragComment[Comment] ), vw_DriftOppdragComment[MonthKey] = siste, kunde )
-RETURN
-    IF ( HASONEVALUE ( vw_DriftOppdragComment[Report] ) && NOT ISBLANK ( tekst ), siste & "|" & tekst )

@@ -1,4 +1,4 @@
-Revisjoner =
+Revision =
 VAR r = SELECTEDVALUE ( vw_DriftOppdragComment[Report] )
 VAR felt = UNICHAR ( 9247 )
 VAR rad = UNICHAR ( 9246 )

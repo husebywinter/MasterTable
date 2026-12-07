@@ -1,5 +1,6 @@
-Endret KF =
-VAR m = YEAR ( [Statusdato KF] ) * 100 + MONTH ( [Statusdato KF] )
+Submitted at =
+VAR d = MAX ( common_dim_date[TheDate] )
+VAR m = YEAR ( d ) * 100 + MONTH ( d )
 RETURN
     IF (
         HASONEVALUE ( vw_DriftOppdragComment[Report] ),

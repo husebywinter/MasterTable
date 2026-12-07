@@ -1,4 +1,4 @@
-Historikk =
+History =
 VAR felt = UNICHAR ( 9247 )
 VAR rad = UNICHAR ( 9246 )
 RETURN

@@ -1,4 +1,4 @@
-Dagsverdier KF =
+Daily value =
 IF (
     ISFILTERED ( CompareDato[DatoNr] ) && ISFILTERED ( CompareKunde[CmpKunde] ),
     VAR m = SELECTEDVALUE ( common_dim_date[YearMonth] )
