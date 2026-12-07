@@ -153,7 +153,7 @@ Alle kan endre og tømme alle rader. Den som lagrer sist, vinner; det gis ingen 
 
 ## Speiling til Fabric
 
-Fabric kan ikke speile historikktabellene (`DriftOppdragCommentHistory`, `AssessmentHistory`). [`Fabric_speiling_1_AzureSQL_SQL.txt`](AssessmentVisual/dist/Fabric_speiling_1_AzureSQL_SQL.txt) kjøres i Azure SQL. Den lager vanlige kopier med primærnøkkel (`DriftOppdragCommentVersion`, `AssessmentVersion`), som en trigger holder oppdatert, og kopierer historikken som finnes. [`Fabric_speiling_2_Fabric_SQL.txt`](AssessmentVisual/dist/Fabric_speiling_2_Fabric_SQL.txt) kjøres i Fabrics SQL analytics endpoint og lager viewene på nytt der (`vw_DriftOppdragComment`, `vw_DriftOppdragCommentHistory`, `vw_Assessment`, `vw_AssessmentHistory`), fordi views ikke speiles. SQL-serveren må ha system-assigned managed identity satt som primær identity.
+Fabric kan ikke speile historikktabellene (`DriftOppdragCommentHistory`, `AssessmentHistory`). [`Fabric_speiling_1_AzureSQL_SQL.txt`](AssessmentVisual/dist/Fabric_speiling_1_AzureSQL_SQL.txt) kjøres i Azure SQL. Den lager vanlige kopier med primærnøkkel (`DriftOppdragCommentVersion`, `AssessmentVersion`), som en trigger holder oppdatert, og kopierer historikken som finnes. [`Fabric_speiling_2_Fabric_SQL.txt`](AssessmentVisual/dist/Fabric_speiling_2_Fabric_SQL.txt) kjøres i Fabrics SQL analytics endpoint og lager viewene på nytt der (`vw_DriftOppdragComment`, `vw_DriftOppdragCommentHistory`), fordi views ikke speiles. SQL-serveren må ha system-assigned managed identity satt som primær identity.
 
 Historikk for én rad:
 ```sql

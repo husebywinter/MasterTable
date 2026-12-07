@@ -2,12 +2,11 @@
 -- Speiling til Fabric, del 2 av 2: Fabric
 --
 -- Kjør del 1 (Fabric_speiling_1_AzureSQL_SQL.txt) i Azure SQL først.
--- Trykk så ⟳ i speilingen og sjekk at DriftOppdragCommentVersion og
--- AssessmentVersion er med.
+-- Trykk så ⟳ i speilingen og sjekk at DriftOppdragCommentVersion er med.
 --
 -- Viewene i Azure SQL blir ikke speilet; dette lager dem på nytt i Fabric,
--- med samme navn og kolonner. DriftOppdragCommentVersion og
--- AssessmentVersion erstatter historikktabellene.
+-- med samme navn og kolonner. DriftOppdragCommentVersion erstatter
+-- historikktabellen.
 --
 -- Fabric › den speilede databasen › SQL analytics endpoint › New SQL query.
 -- Lim inn hele filen og trykk Run (ingen tekst markert).
@@ -38,31 +37,5 @@ FROM (
     FROM dbo.DriftOppdragCommentVersion
 ) c;');
 
-EXEC(N'CREATE OR ALTER VIEW dbo.vw_Assessment AS
-SELECT a.Context, a.Key1, a.Key2, a.Key3,
-       CONCAT_WS(N''|'', a.Key1, NULLIF(a.Key2, N''''), NULLIF(a.Key3, N'''')) AS RowKey,
-       a.Category, c.SortOrder AS CategorySort, a.Comment,
-       a.ModifiedBy, CAST(a.ValidFrom AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) AS ModifiedAt
-FROM dbo.Assessment a
-LEFT JOIN dbo.AssessmentCategory c ON c.Code = a.Category;');
-
--- Som FOR SYSTEM_TIME ALL i Azure SQL: versjoner med null varighet tas ikke med
-EXEC(N'CREATE OR ALTER VIEW dbo.vw_AssessmentHistory AS
-SELECT a.Context, a.Key1, a.Key2, a.Key3,
-       CONCAT_WS(N''|'', a.Key1, NULLIF(a.Key2, N''''), NULLIF(a.Key3, N'''')) AS RowKey,
-       a.Category, a.Comment, a.ModifiedBy, a.BatchId,
-       CAST(a.ValidFrom AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) AS ValidFrom,
-       CASE WHEN a.ValidTo >= ''9999-12-31'' THEN a.ValidTo ELSE CAST(a.ValidTo AT TIME ZONE ''UTC'' AT TIME ZONE ''W. Europe Standard Time'' AS DATETIME2(0)) END AS ValidTo
-FROM (
-    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.Assessment
-    UNION ALL
-    SELECT Context, Key1, Key2, Key3, Category, Comment, ModifiedBy, BatchId, ValidFrom, ValidTo
-    FROM dbo.AssessmentVersion
-    WHERE ValidFrom < ValidTo
-) a;');
-
--- Sjekk: samme antall rader som vw_DriftOppdragCommentHistory og vw_AssessmentHistory i Azure SQL
-EXEC(N'SELECT N''vw_DriftOppdragCommentHistory'' AS viewnavn, COUNT(*) AS rader FROM dbo.vw_DriftOppdragCommentHistory
-UNION ALL
-SELECT N''vw_AssessmentHistory'', COUNT(*) FROM dbo.vw_AssessmentHistory;');
+-- Sjekk: samme antall rader som vw_DriftOppdragCommentHistory i Azure SQL
+EXEC(N'SELECT COUNT(*) AS rader FROM dbo.vw_DriftOppdragCommentHistory;');
