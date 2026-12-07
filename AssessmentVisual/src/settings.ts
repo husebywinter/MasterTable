@@ -159,7 +159,7 @@ const groupName = (g: number) => new formattingSettings.TextInput({
 
 /** v1.45: Value group 1-3 replace Values and Detail values; the buttons top right switch between them. */
 class ValueGroupsCard extends FormattingSettingsCard {
-    count = groupNumber("count", "Number of groups", 1, "How many value groups the buttons top right offer (groups without measures are left out). With one group there are no buttons.");
+    count = groupNumber("count", "Number of groups", 3, "How many value groups the buttons top right offer (groups without measures are left out). With one group there are no buttons.");
     name1 = groupName(1);
     position1 = groupNumber("position1", "Group 1 position", 1, "Where Group 1 is among the buttons (1 = first, open from the start).");
     name2 = groupName(2);
@@ -169,7 +169,7 @@ class ValueGroupsCard extends FormattingSettingsCard {
 
     /** The groups offered (up to Number of groups), by position; ties keep the group order. */
     groups(): Array<{ group: number; name: string }> {
-        const n = Number(this.count.value?.value ?? 1);
+        const n = Number(this.count.value?.value ?? 3);
         return [
             { group: 1, name: this.name1.value, pos: Number(this.position1.value?.value ?? 1) },
             { group: 2, name: this.name2.value, pos: Number(this.position2.value?.value ?? 2) },
@@ -192,7 +192,7 @@ class ToolbarCard extends FormattingSettingsCard {
     showSave = toggle("showSave", "Save", true, "Ctrl+S also saves when the button is hidden");
     showDiscard = toggle("showDiscard", "Discard", true);
     showDownload = toggle("showDownload", "Export to Excel", false);
-    showRefresh = toggle("showRefresh", "Get updated data", false);
+    showRefresh = toggle("showRefresh", "Get updated data", true);
     showAdmin = toggle("showAdmin", "Settings (connection test)", false, "Turn on to run the connection test (password admin)");
     showSearch = toggle("showSearch", "Search box", false);
     showStatusDate = toggle("showStatusDate", "Status date", true, "«Status as of 30.11.2026 · November 2026». Saving is still blocked if the date is missing.");

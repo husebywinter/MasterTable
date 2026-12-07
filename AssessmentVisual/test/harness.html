@@ -190,7 +190,7 @@ function driftDataView() {
   }
   return [{ metadata: { columns: cols, objects: {
       writeBack: { endpoint: "https://func-powerbiwriteback.azurewebsites.net/api/driftoppdrag/save", functionKey: "x", context: "WIP" },
-      valueGroups: { count: "2", name1: "All", name2: "Selected", ...(location.search.includes("selfirst") ? { position1: "2", position2: "1" } : {}) },
+      valueGroups: { name1: "All", name2: "Selected", ...(location.search.includes("selfirst") ? { position1: "2", position2: "1" } : {}) },
       table: { title: "WIP – topp 10 kunder", showKeyColumns: !location.search.includes("hidekey"), ...sortObject(),
         ...(PERIOD ? { topN: 10, sortColumn: SORT[0] || "WIP" } : {}) },
       toolbar: { ...toolbarObject() },
